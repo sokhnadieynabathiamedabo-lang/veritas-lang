@@ -1,0 +1,17 @@
+WHITESPACE = _{ " " | "\t" | "\r" | "\n" }
+
+program = { SOI ~ agent_def ~ EOI }
+
+agent_def = { "agent" ~ ident ~ "{" ~ agent_body ~ "}" }
+agent_body = { model_stmt ~ policy_block* ~ event_block* }
+
+model_stmt = { "model" ~ ":" ~ string }
+
+policy_block = { "policy" ~ ident ~ "{" ~ rule_stmt* ~ "}" }
+rule_stmt = { "deny" ~ "output" ~ "matching" ~ string }
+
+event_block = { "on" ~ "message" ~ "(" ~ ident ~ ")" ~ "{" ~ action_stmt* ~ "}" }
+action_stmt = { "respond" ~ "(" ~ ident ~ ")" }
+
+ident = @{ ASCII_ALPHA ~ (ASCII_ALPHANUMERIC | "_")* }
+string = @{ "\"" ~ (!"\"" ~ ANY)* ~ "\"" }
