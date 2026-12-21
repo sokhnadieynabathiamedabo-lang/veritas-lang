@@ -1,14 +1,21 @@
 agent AsistenteBancario {
-    model: "llama3"
+    model: "openai/gpt-oss-20b"
     role: "Eres un asesor financiero estricto y seguro."
     memory: true
-    
+
+    use tool "precio_crypto"
+    use tool "fecha_hora"
+
     policy SeguridadBancaria {
-        deny output matching "contraseña"
-        deny output matching "tarjeta"
+        block credit_cards
+        block iban
+        block dni
+        deny output matching "contraseña" | "clave"
+        deny output matching "tarjeta" | "targeta"
     }
 
     on message(texto) {
+        if contains "horario" -> reply "Nuestro horario de atención es de Lunes a Viernes de 9:00 a 18:00."
         respond(texto)
     }
 }
