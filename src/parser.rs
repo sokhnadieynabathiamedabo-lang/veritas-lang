@@ -7,6 +7,7 @@ pub struct ReglaCondicional {
 #[derive(Clone)]
 pub struct Agente {
     pub nombre: String,
+    pub proveedor: String,
     pub modelo: String,
     pub rol: String,
     pub memoria_activa: bool,
@@ -28,6 +29,9 @@ pub fn extraer_entre<'a>(texto: &'a str, inicio: &str, fin: &str) -> Option<&'a 
 pub fn compilar_veritas(codigo: &str) -> Result<Agente, String> {
     let nombre = extraer_entre(codigo, "agent ", "{")
         .ok_or("Falta 'agent Nombre {'")?.to_string();
+    let proveedor = extraer_entre(codigo, "provider: \"", "\"")
+        .unwrap_or("groq")
+        .to_lowercase();
     let modelo = extraer_entre(codigo, "model: \"", "\"")
         .ok_or("Falta 'model: \"...\"'")?.to_string();
     let rol = extraer_entre(codigo, "role: \"", "\"")
@@ -73,7 +77,7 @@ pub fn compilar_veritas(codigo: &str) -> Result<Agente, String> {
     }
 
     Ok(Agente {
-        nombre, modelo, rol, memoria_activa,
+        nombre, proveedor, modelo, rol, memoria_activa,
         reglas_bloqueo, bloquear_tarjetas, bloquear_iban, bloquear_dni,
         herramientas, condicionales,
     })

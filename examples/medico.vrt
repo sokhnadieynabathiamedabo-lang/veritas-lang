@@ -1,0 +1,18 @@
+agent TriajeClinico {
+    provider: "groq"
+    model: "openai/gpt-oss-20b"
+    role: "Eres un asistente de orientación médica empático y seguro."
+    memory: true
+
+    use tool "fecha_hora"
+
+    policy PrivacidadSanitaria {
+        block dni
+        deny output matching "receta" | "diagnóstico definitivo" | "historial clínico"
+    }
+
+    on message(sintoma) {
+        if contains "urgencia" -> reply "🚨 Si tienes una emergencia vital, llama inmediatamente al 112."
+        respond(sintoma)
+    }
+}

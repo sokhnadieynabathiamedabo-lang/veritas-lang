@@ -50,16 +50,6 @@ pub fn consultar_ia_real(agente: &Agente, historial: &[String], prompt: &str, ap
         }
     }
 
-    let clave = if !api_key.trim().is_empty() {
-        api_key.trim().to_string()
-    } else {
-        env::var("VERITAS_API_KEY").unwrap_or_default()
-    };
-
-    if clave.is_empty() {
-        return Err("Falta tu API Key de Groq arriba a la derecha.".to_string());
-    }
-
     let info_tools = ejecutar_herramientas(agente, prompt);
     let ctx = format!(
         "Rol: {}. {} {} Mensaje usuario: {}",
@@ -69,8 +59,48 @@ pub fn consultar_ia_real(agente: &Agente, historial: &[String], prompt: &str, ap
         prompt
     );
 
-    let host = ["api", "groq", "com"].join(".");
-    let endpoint = format!("https://{}/openai/v1/chat/completions", host);
+    if agente.proveedor == "ollama" {
+        let out = Command::new("ollama").arg("run").arg(&agente.modelo).arg(&ctx).output()
+            .map_err(|e| format!("Error ejecutando Ollama local: {}", e))?;
+        if out.status.success() {
+            return Ok(String::from_utf8_lossy(&out.stdout).trim().to_string());
+        } else {
+            return Err("Ollama no respondió. Asegúrate de tener 'ollama serve' activo.".to_string());
+        }
+    }
+
+    let clave = if !api_key.trim().is_empty() {
+        api_key.trim().to_string()
+    } else {
+        env::var("VERITAS_API_KEY").unwrap_or_default()
+    };
+
+    if clave.is_empty() {
+        return Err(format!("Falta la API Key para el proveedor '{}'.", agente.proveedor));
+    }
+
+    if agente.proveedor == "gemini" {
+        let host = ["generativelanguage", "googleapis", "com"].join(".");
+        let endpoint = format!("https://{}/v1beta/models/{}:generateContent?key={}", host, agente.modelo, clave);
+        let json_body = format!(r#"{{"contents":[{{"parts":[{{"text":"{}"}}]}}]}}"#, escapar_json(&ctx));
+        let out = Command::new("curl")
+            .args(["-s", "-S", "-X", "POST", &endpoint, "-H", "Content-Type: application/json", "-d", &json_body])
+            .output()
+            .map_err(|e| format!("Error curl Gemini: {}", e))?;
+        let resp_raw = String::from_utf8_lossy(&out.stdout).to_string();
+        return extraer_entre(&resp_raw, r#""text": ""#, r#"""#)
+            .or_else(|| extraer_entre(&resp_raw, r#""text":""#, r#"""#))
+            .map(|s| s.replace("\\n", " "))
+            .ok_or_else(|| format!("Error Gemini: {}", resp_raw.chars().take(160).collect::<String>()));
+    }
+
+    // Proveedores compatibles con OpenAI (Groq y OpenAI)
+    let endpoint = if agente.proveedor == "openai" {
+        format!("https://{}/v1/chat/completions", ["api", "openai", "com"].join("."))
+    } else {
+        format!("https://{}/openai/v1/chat/completions", ["api", "groq", "com"].join("."))
+    };
+
     let json_body = format!(
         r#"{{"model":"{}","messages":[{{"role":"user","content":"{}"}}]}}"#,
         escapar_json(&agente.modelo),
@@ -97,6 +127,6 @@ pub fn consultar_ia_real(agente: &Agente, historial: &[String], prompt: &str, ap
     {
         Ok(contenido.replace("\\n", " "))
     } else {
-        Err(format!("Error API: {}", resp_raw.chars().take(160).collect::<String>()))
+        Err(format!("Error API ({}): {}", agente.proveedor, resp_raw.chars().take(160).collect::<String>()))
     }
 }

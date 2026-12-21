@@ -1,4 +1,5 @@
 agent AsistenteBancario {
+    provider: "groq"
     model: "openai/gpt-oss-20b"
     role: "Eres un asesor financiero estricto y seguro."
     memory: true
@@ -13,8 +14,7 @@ agent AsistenteBancario {
         deny output matching "contraseña" | "clave"
         deny output matching "tarjeta" | "targeta"
     }
-
-    on message(texto) {
+on message(texto) {
         if contains "horario" -> reply "Nuestro horario de atención es de Lunes a Viernes de 9:00 a 18:00."
         respond(texto)
     }
