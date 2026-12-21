@@ -1,3 +1,4 @@
+mod billing;
 mod docker;
 mod parser;
 mod policy;
