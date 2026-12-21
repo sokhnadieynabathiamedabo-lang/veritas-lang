@@ -13,14 +13,22 @@ use std::process;
 
 fn main() {
     let cmd = env::args().nth(1).unwrap_or_default();
+
+    // Si se ejecuta sin argumentos (por ejemplo en Render Cloud), arranca el servidor comercial
     if cmd.is_empty() {
-        eprintln!("Veritas AI-Native Language v1.2");
-        eprintln!("Uso:");
-        eprintln!("  veritas studio                  -> Abre el IDE visual en el navegador");
-        eprintln!("  veritas serve <archivo.vrt>     -> Despliega el agente como API REST de producción");
-        eprintln!("  veritas dockerize <archivo.vrt> -> Genera un Dockerfile listo para la nube");
-        eprintln!("  veritas <archivo.vrt>           -> Valida la sintaxis del agente");
-        process::exit(1);
+        let puerto: u16 = env::var("PORT")
+            .unwrap_or_else(|_| "8080".to_string())
+            .parse()
+            .unwrap_or(8080);
+        let archivo = env::var("VERITAS_AGENT_FILE")
+            .unwrap_or_else(|_| "examples/comercial_rag.vrt".to_string());
+        let codigo = fs::read_to_string(&archivo).expect("No se pudo leer el archivo .vrt por defecto");
+        let ag = compilar_veritas(&codigo).unwrap_or_else(|e| {
+            eprintln!("❌ Error de compilación: {}", e);
+            process::exit(1);
+        });
+        server::iniciar_servidor_api(ag, puerto);
+        return;
     }
 
     if cmd == "studio" {
@@ -30,7 +38,7 @@ fn main() {
 
     if cmd == "dockerize" {
         let archivo = env::args().nth(2).unwrap_or_else(|| {
-            eprintln!("Error: Indica el archivo .vrt (ej. veritas dockerize examples/banco.vrt)");
+            eprintln!("Error: Indica el archivo .vrt");
             process::exit(1);
         });
         if let Err(e) = docker::generar_dockerfile(&archivo) {
@@ -45,12 +53,16 @@ fn main() {
             eprintln!("Error: Indica el archivo .vrt");
             process::exit(1);
         });
+        let puerto: u16 = env::var("PORT")
+            .unwrap_or_else(|_| "8080".to_string())
+            .parse()
+            .unwrap_or(8080);
         let codigo = fs::read_to_string(&archivo).expect("No se pudo leer el archivo .vrt");
         let ag = compilar_veritas(&codigo).unwrap_or_else(|e| {
             eprintln!("❌ Error de compilación: {}", e);
             process::exit(1);
         });
-        server::iniciar_servidor_api(ag, 8080);
+        server::iniciar_servidor_api(ag, puerto);
         return;
     }
 
@@ -59,5 +71,5 @@ fn main() {
         eprintln!("❌ Error de compilación: {}", e);
         process::exit(1);
     });
-    println!("✅ Agente '{}' compilado (Proveedor: {} | v1.2).", ag.nombre, ag.proveedor);
+    println!("✅ Agente '{}' compilado (Proveedor: {} | v1.4).", ag.nombre, ag.proveedor);
 }
