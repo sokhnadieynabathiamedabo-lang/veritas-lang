@@ -9,6 +9,7 @@ pub struct Agente {
     pub nombre: String,
     pub proveedor: String,
     pub modelo: String,
+    pub api_key: String,
     pub rol: String,
     pub memoria_activa: bool,
     pub reglas_bloqueo: Vec<String>,
@@ -34,6 +35,8 @@ pub fn compilar_veritas(codigo: &str) -> Result<Agente, String> {
         .unwrap_or("groq").to_lowercase();
     let modelo = extraer_entre(codigo, "model: \"", "\"")
         .ok_or("Falta 'model: \"...\"'")?.to_string();
+    let api_key = extraer_entre(codigo, "api_key: \"", "\"")
+        .unwrap_or("").to_string();
     let rol = extraer_entre(codigo, "role: \"", "\"")
         .unwrap_or("Eres un asistente útil.").to_string();
 
@@ -81,7 +84,7 @@ pub fn compilar_veritas(codigo: &str) -> Result<Agente, String> {
     }
 
     Ok(Agente {
-        nombre, proveedor, modelo, rol, memoria_activa,
+        nombre, proveedor, modelo, api_key, rol, memoria_activa,
         reglas_bloqueo, bloquear_tarjetas, bloquear_iban, bloquear_dni,
         herramientas, archivos_conocimiento, condicionales,
     })

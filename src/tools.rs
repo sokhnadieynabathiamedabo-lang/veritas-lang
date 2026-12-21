@@ -83,7 +83,7 @@ pub fn consultar_ia_real(agente: &Agente, historial: &[String], prompt: &str, ap
         }
     }
 
-    let clave = if !api_key.trim().is_empty() {
+    let clave = if !api_key.trim().is_empty() { api_key.trim().to_string() } else if !agente.api_key.trim().is_empty() { agente.api_key.trim().to_string() } else { env::var("VERITAS_API_KEY").unwrap_or_default() }; if false {
         api_key.trim().to_string()
     } else {
         env::var("VERITAS_API_KEY").unwrap_or_default()
