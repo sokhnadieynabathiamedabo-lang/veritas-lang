@@ -1,6 +1,18 @@
 use crate::parser::{extraer_entre, Agente};
 use std::env;
+use std::fs;
 use std::process::Command;
+
+pub fn cargar_conocimiento(agente: &Agente) -> String {
+    let mut textos = Vec::new();
+    for ruta in &agente.archivos_conocimiento {
+        if let Ok(contenido) = fs::read_to_string(ruta) {
+            let resumen: String = contenido.chars().take(3000).collect();
+            textos.push(format!("[DOCUMENTO EMPRESA ({}): {}]", ruta, resumen));
+        }
+    }
+    textos.join(" ")
+}
 
 pub fn ejecutar_herramientas(agente: &Agente, prompt: &str) -> String {
     let p = prompt.to_lowercase();
@@ -51,9 +63,11 @@ pub fn consultar_ia_real(agente: &Agente, historial: &[String], prompt: &str, ap
     }
 
     let info_tools = ejecutar_herramientas(agente, prompt);
+    let info_rag = cargar_conocimiento(agente);
     let ctx = format!(
-        "Rol: {}. {} {} Mensaje usuario: {}",
+        "Rol: {}. {} {} {} Mensaje usuario: {}",
         agente.rol,
+        info_rag,
         if agente.memoria_activa && !historial.is_empty() { format!("Historial: {}.", historial.join(" | ")) } else { String::new() },
         info_tools,
         prompt
@@ -61,11 +75,11 @@ pub fn consultar_ia_real(agente: &Agente, historial: &[String], prompt: &str, ap
 
     if agente.proveedor == "ollama" {
         let out = Command::new("ollama").arg("run").arg(&agente.modelo).arg(&ctx).output()
-            .map_err(|e| format!("Error ejecutando Ollama local: {}", e))?;
+            .map_err(|e| format!("Error Ollama: {}", e))?;
         if out.status.success() {
             return Ok(String::from_utf8_lossy(&out.stdout).trim().to_string());
         } else {
-            return Err("Ollama no respondió. Asegúrate de tener 'ollama serve' activo.".to_string());
+            return Err("Ollama no respondió.".to_string());
         }
     }
 
@@ -76,7 +90,7 @@ pub fn consultar_ia_real(agente: &Agente, historial: &[String], prompt: &str, ap
     };
 
     if clave.is_empty() {
-        return Err(format!("Falta la API Key para el proveedor '{}'.", agente.proveedor));
+        return Err(format!("Falta la API Key para '{}'.", agente.proveedor));
     }
 
     if agente.proveedor == "gemini" {
@@ -86,7 +100,7 @@ pub fn consultar_ia_real(agente: &Agente, historial: &[String], prompt: &str, ap
         let out = Command::new("curl")
             .args(["-s", "-S", "-X", "POST", &endpoint, "-H", "Content-Type: application/json", "-d", &json_body])
             .output()
-            .map_err(|e| format!("Error curl Gemini: {}", e))?;
+            .map_err(|e| format!("Error Gemini: {}", e))?;
         let resp_raw = String::from_utf8_lossy(&out.stdout).to_string();
         return extraer_entre(&resp_raw, r#""text": ""#, r#"""#)
             .or_else(|| extraer_entre(&resp_raw, r#""text":""#, r#"""#))
@@ -94,7 +108,6 @@ pub fn consultar_ia_real(agente: &Agente, historial: &[String], prompt: &str, ap
             .ok_or_else(|| format!("Error Gemini: {}", resp_raw.chars().take(160).collect::<String>()));
     }
 
-    // Proveedores compatibles con OpenAI (Groq y OpenAI)
     let endpoint = if agente.proveedor == "openai" {
         format!("https://{}/v1/chat/completions", ["api", "openai", "com"].join("."))
     } else {

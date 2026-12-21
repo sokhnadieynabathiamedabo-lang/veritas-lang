@@ -16,6 +16,7 @@ pub struct Agente {
     pub bloquear_iban: bool,
     pub bloquear_dni: bool,
     pub herramientas: Vec<String>,
+    pub archivos_conocimiento: Vec<String>,
     pub condicionales: Vec<ReglaCondicional>,
 }
 
@@ -30,8 +31,7 @@ pub fn compilar_veritas(codigo: &str) -> Result<Agente, String> {
     let nombre = extraer_entre(codigo, "agent ", "{")
         .ok_or("Falta 'agent Nombre {'")?.to_string();
     let proveedor = extraer_entre(codigo, "provider: \"", "\"")
-        .unwrap_or("groq")
-        .to_lowercase();
+        .unwrap_or("groq").to_lowercase();
     let modelo = extraer_entre(codigo, "model: \"", "\"")
         .ok_or("Falta 'model: \"...\"'")?.to_string();
     let rol = extraer_entre(codigo, "role: \"", "\"")
@@ -44,6 +44,7 @@ pub fn compilar_veritas(codigo: &str) -> Result<Agente, String> {
 
     let mut reglas_bloqueo = Vec::new();
     let mut herramientas = Vec::new();
+    let mut archivos_conocimiento = Vec::new();
     let mut condicionales = Vec::new();
 
     for linea in codigo.lines() {
@@ -59,6 +60,9 @@ pub fn compilar_veritas(codigo: &str) -> Result<Agente, String> {
         } else if l.starts_with("use tool \"") && l.ends_with('"') {
             let tool = l.trim_start_matches("use tool \"").trim_end_matches('"');
             herramientas.push(tool.to_lowercase());
+        } else if l.starts_with("use knowledge \"") && l.ends_with('"') {
+            let ruta = l.trim_start_matches("use knowledge \"").trim_end_matches('"');
+            archivos_conocimiento.push(ruta.to_string());
         } else if l.starts_with("if contains \"") && l.contains("-> reply \"") {
             if let Some(clave) = extraer_entre(l, "if contains \"", "\"") {
                 if let Some(resp) = extraer_entre(l, "-> reply \"", "\"") {
@@ -79,6 +83,6 @@ pub fn compilar_veritas(codigo: &str) -> Result<Agente, String> {
     Ok(Agente {
         nombre, proveedor, modelo, rol, memoria_activa,
         reglas_bloqueo, bloquear_tarjetas, bloquear_iban, bloquear_dni,
-        herramientas, condicionales,
+        herramientas, archivos_conocimiento, condicionales,
     })
 }

@@ -1,0 +1,19 @@
+agent AsesorComercial {
+    provider: "groq"
+    model: "openai/gpt-oss-20b"
+    role: "Eres el asesor comercial de Veritas Cloud. Responde usando únicamente las tarifas oficiales."
+    memory: true
+
+    use knowledge "examples/tarifas_empresa.txt"
+    use tool "fecha_hora"
+
+    policy SeguridadComercial {
+        block credit_cards
+        block iban
+        deny output matching "gratis total" | "descuento ilegal"
+    }
+
+    on message(pregunta) {
+        respond(pregunta)
+    }
+}

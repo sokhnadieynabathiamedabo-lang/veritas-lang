@@ -1,0 +1,4 @@
+TARIFAS OFICIALES VERITAS CLOUD 2026:
+- Plan Starter: 0 EUR/mes (hasta 10.000 peticiones auditadas).
+- Plan Pro: 49 EUR/mes (soporte multi-proveedor, 500.000 peticiones y auditoría legal).
+- Plan Enterprise: 299 EUR/mes (despliegue dedicado, SLA 99.99% y soporte 24/7).
