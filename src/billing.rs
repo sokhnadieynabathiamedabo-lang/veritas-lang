@@ -53,3 +53,23 @@ pub fn verificar_y_consumir_cuota(api_key_cliente: &str) -> Result<String, Strin
         None => Err("Licencia inválida. Consigue una API Key en https://veritas-cloud.com".to_string()),
     }
 }
+
+pub fn crear_nueva_licencia(empresa: &str, plan: &str, limite: u32) -> String {
+    inicializar_licencias();
+    let seg = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_secs();
+    let clave = format!("vrt_{}_{}", plan.to_lowercase(), seg % 100000);
+    let nueva_linea = format!("{}|{}|{}|0|{}\n", clave, empresa.replace('|', " "), plan, limite);
+    if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open("licencias.txt") {
+        use std::io::Write;
+        let _ = f.write_all(nueva_linea.as_bytes());
+    }
+    clave
+}
+
+pub fn listar_licencias() -> String {
+    inicializar_licencias();
+    std::fs::read_to_string("licencias.txt").unwrap_or_default()
+}

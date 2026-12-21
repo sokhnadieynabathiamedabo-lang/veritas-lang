@@ -1,0 +1,2 @@
+vrt_demo_gratis|Cliente Prueba|Starter|2|5
+vrt_pro_empresa|Clinica Salud SL|Pro|0|10000
