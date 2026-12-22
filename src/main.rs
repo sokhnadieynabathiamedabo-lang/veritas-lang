@@ -1,4 +1,4 @@
-mod billing;
+mod jarvis;
 mod docker;
 mod parser;
 mod policy;
@@ -27,6 +27,7 @@ fn main() {
             eprintln!("❌ Error de compilación: {}", e);
             process::exit(1);
         });
+        jarvis::iniciar_demonio_autonomo();
         server::iniciar_servidor_api(ag, puerto);
         return;
     }
@@ -62,6 +63,7 @@ fn main() {
             eprintln!("❌ Error de compilación: {}", e);
             process::exit(1);
         });
+        jarvis::iniciar_demonio_autonomo();
         server::iniciar_servidor_api(ag, puerto);
         return;
     }
