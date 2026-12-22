@@ -32,19 +32,52 @@ li{margin-bottom:10px}
   <div class="plan">
     <h3>Starter</h3><div class="price">0 €<span style="font-size:14px;color:#64748b">/mes</span></div>
     <ul><li>✓ Hasta 100 mensajes/mes</li><li>✓ Bloqueo de datos sensibles</li><li>✓ Widget web incrustable</li></ul>
-    <a href="mailto:d4b01683@https://gmail.com" class="btn" style="background:#1e293b">Probar Gratis</a>
+    <button onclick="abrirModal('Starter')" class="btn" style="width:100%;border:none;cursor:pointer;background:#1e293b">Probar Gratis</button>
   </div>
   <div class="plan pro">
     <h3>Pro Business</h3><div class="price">49 €<span style="font-size:14px;color:#64748b">/mes</span></div>
     <ul><li>✓ 10.000 mensajes auditados/mes</li><li>✓ Base de conocimiento (RAG)</li><li>✓ Soporte multi-modelo</li></ul>
-    <a href="mailto:d4b01683@https://gmail.com" class="btn">Contratar Plan Pro</a>
+    <button onclick="abrirModal('Pro')" class="btn" style="width:100%;border:none;cursor:pointer">Contratar Plan Pro</button>
   </div>
   <div class="plan">
     <h3>Enterprise</h3><div class="price">299 €<span style="font-size:14px;color:#64748b">/mes</span></div>
     <ul><li>✓ Mensajes ilimitados</li><li>✓ Auditoría legal certificada</li><li>✓ Agente a medida instalado</li></ul>
-    <a href="mailto:d4b01683@https://gmail.com" class="btn" style="background:#1e293b">Contactar Ventas</a>
+    <button onclick="abrirModal('Enterprise')" class="btn" style="width:100%;border:none;cursor:pointer;background:#1e293b">Contactar Ventas</button>
   </div>
 </section>
+<div id="modal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,0.8);justify-content:center;align-items:center;z-index:9999">
+  <div style="background:#1e293b;padding:30px;border-radius:16px;max-width:440px;width:90%;border:1px solid #334155">
+    <h3 id="m-title" style="margin-top:0;color:#38bdf8">Activar Plan</h3>
+    <p id="m-desc" style="color:#cbd5e1;font-size:14px">Introduce el nombre de tu empresa para generar tu clave de acceso al instante:</p>
+    <input id="m-emp" placeholder="Nombre de tu empresa o web" style="width:100%;box-sizing:border-box;padding:12px;border-radius:8px;border:1px solid #334155;background:#0f172a;color:#fff;margin-bottom:14px">
+    <div style="display:flex;gap:10px">
+      <button onclick="registrarCliente()" class="btn" style="flex:1;border:none;cursor:pointer">Obtener Acceso Ahora</button>
+      <button onclick="document.getElementById('modal').style.display='none'" class="btn" style="background:#334155;border:none;cursor:pointer">Cerrar</button>
+    </div>
+    <pre id="m-res" style="display:none;background:#020617;padding:12px;border-radius:8px;color:#34d399;font-size:12px;overflow-x:auto;margin-top:15px"></pre>
+  </div>
+</div>
+<script>
+let planActual='Starter';
+function abrirModal(plan){
+  planActual=plan;
+  document.getElementById('modal').style.display='flex';
+  document.getElementById('m-res').style.display='none';
+  document.getElementById('m-title').innerText = plan==='Starter' ? '🚀 Prueba Gratuita (100 mensajes)' : '⚡ Solicitar Plan ' + plan;
+  document.getElementById('m-desc').innerText = plan==='Starter'
+    ? 'Crea tu cuenta gratuita al instante y obtén el código para tu web:'
+    : 'Genera tu clave de prueba inmediata y activa tu suscripción comercial:';
+}
+async function registrarCliente(){
+  const emp=document.getElementById('m-emp').value.trim();
+  if(!emp)return alert('Escribe el nombre de tu empresa');
+  const r=await fetch('/api/register',{method:'POST',body:emp+'|'+planActual});
+  const t=await r.text();
+  const res=document.getElementById('m-res');
+  res.style.display='block';
+  res.innerText=t;
+}
+</script>
 <script src="/embed.js" data-key="vrt_demo_gratis"></script>
 </body></html>"#;
 
@@ -154,6 +187,19 @@ pub fn iniciar_servidor_api(agente: Agente, puerto: u16) {
             }
 
             let body = req.split("\r\n\r\n").nth(1).unwrap_or("").trim();
+
+            if req.starts_with("POST /api/register") {
+                let p: Vec<&str> = body.split('|').collect();
+                let resp_txt = if p.len() == 2 && !p[0].trim().is_empty() {
+                    let k = crear_nueva_licencia(p[0].trim(), "Starter", 100);
+                    format!("✅ ¡Cuenta creada para {}!\nTu API Key: {}\n\nPega esto en tu web:\n<script src=\"https://dabo-vision.net\" data-key=\"{}\"></script>", p[0].trim(), k, k)
+                } else {
+                    "❌ Introduce un nombre válido".to_string()
+                };
+                let r = format!("HTTP/1.1 200 OK\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Length: {}\r\n\r\n{}", resp_txt.len(), resp_txt);
+                let _ = stream.write_all(r.as_bytes());
+                continue;
+            }
 
             if req.starts_with("POST /api/admin/list") {
                 let resp_txt = if body == admin_pass { listar_licencias() } else { "❌ Contraseña incorrecta".to_string() };
