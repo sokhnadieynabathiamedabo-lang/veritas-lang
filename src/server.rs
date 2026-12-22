@@ -180,6 +180,93 @@ select,input,textarea{padding:10px 12px;border-radius:10px;border:1px solid #272
   </main>
 </div>
 
+
+<div id="modal"><div class="m-box">
+  <h3 style="margin-top:0">📤 Subir a TUYOUBE (Archivo o Enlace)</h3>
+  <input id="m-pass" type="password" placeholder="Contraseña (dabo2026)">
+  <select id="m-cat"><option value="Películas">🎬 Películas</option><option value="Series">📺 Series</option><option value="Anime">⛩️ Anime</option><option value="Vídeos">🔥 Vídeos</option><option value="Música">🎵 Música</option></select>
+  <input id="m-chan" placeholder="Nombre del Canal (ej. @DaboCine)" value="@DaboOficial">
+  <input id="m-play" placeholder="Lista o Saga (ej. Temporada 1)" value="General">
+  <input id="m-title" placeholder="Título del vídeo, peli o capítulo">
+  <label style="font-size:12px;color:#a1a1aa;display:block;margin-bottom:4px">📁 Sube un archivo de vídeo desde tu PC/móvil:</label>
+  <input id="m-file" type="file" accept="video/*">
+  <input id="m-url" placeholder="O pega una URL externa (.mp4 / YouTube)">
+  <input id="m-thumb" placeholder="URL imagen portada (opcional)">
+  <input id="m-desc" placeholder="Guion / Sinopsis (usado también para el doblaje IA)">
+  <div id="up-status" style="color:#38bdf8;font-size:12px;margin-bottom:8px"></div>
+  <div style="display:flex;gap:8px"><button onclick="publicar()" class="btn-main" style="flex:1">Publicar Ahora</button><button onclick="document.getElementById('modal').style.display='none'" style="background:#27272a;color:#fff;border:none;padding:10px 14px;border-radius:10px;cursor:pointer">Cerrar</button></div>
+</div></div>
+<script>
+let CAT=[],filtroTipo='cat',filtroVal='Todo',actual=null;
+async function cargar(){const r=await fetch('/api/videos');CAT=await r.json();actualizarMenu();filtrar();}
+function actualizarMenu(){
+  const chans=[...new Set(CAT.map(v=>v.channel))],plays=[...new Set(CAT.map(v=>v.playlist))];
+  document.getElementById('nav-channels').innerHTML=chans.map(c=>`<button class="nav-item" onclick="setFiltro('channel','${c}',this)">📺 ${c}</button>`).join('');
+  document.getElementById('nav-playlists').innerHTML=plays.map(p=>`<button class="nav-item" onclick="setFiltro('playlist','${p}',this)">📑 ${p}</button>`).join('');
+}
+function resetFiltro(){filtroTipo='cat';filtroVal='Todo';cerrar();filtrar();}
+function setFiltro(tipo,val,btn){filtroTipo=tipo;filtroVal=val;document.querySelectorAll('.nav-item').forEach(x=>x.classList.remove('active'));if(btn)btn.classList.add('active');filtrar();}
+function filtrar(){
+  const q=document.getElementById('q').value.toLowerCase(),g=document.getElementById('grid');g.innerHTML='';
+  CAT.filter(v=>{
+    const okF = filtroVal==='Todo' || v[filtroTipo]===filtroVal;
+    const okQ = v.title.toLowerCase().includes(q) || v.desc.toLowerCase().includes(q) || v.channel.toLowerCase().includes(q) || v.playlist.toLowerCase().includes(q);
+    return okF && okQ;
+  }).reverse().forEach(v=>{
+    const d=document.createElement('div');d.className='card';d.onclick=()=>ver(v);
+    d.innerHTML=`<img class="thumb" src="${v.thumb}" onerror="this.style.background='#18181b'"><div class="c-body"><span class="tag">${v.cat}</span><span class="tag" style="color:#38bdf8">${v.playlist}</span><h3 style="margin:8px 0 4px;font-size:15px">${v.title}</h3><p style="margin:0;color:#a1a1aa;font-size:12px">${v.channel} • ${v.views} vistas • 👍 ${v.likes}</p></div>`;
+    g.appendChild(d);
+  });
+}
+function ver(v){
+  actual=v;document.getElementById('pw').style.display='block';document.getElementById('dub-box').style.display='none';
+  document.getElementById('pt').innerText=v.title;document.getElementById('pm').innerText=`${v.channel} • Lista: ${v.playlist} • ${v.views} visualizaciones`;
+  document.getElementById('pd').innerText=v.desc;document.getElementById('pl').innerText=v.likes;
+  const s=document.getElementById('slot');
+  if(v.url.includes('v=')){const id=v.url.split('v=')[1].split('&')[0];s.innerHTML=`<iframe src="https://youtube.com{id}?autoplay=1" allowfullscreen></iframe>`;}
+  else if(v.url.includes('youtu.be/')){const id=v.url.split('youtu.be/')[1].split('?')[0];s.innerHTML=`<iframe src="https://youtube.com{id}?autoplay=1" allowfullscreen></iframe>`;}
+  else{s.innerHTML=`<video id="vid-el" src="${v.url}" controls autoplay playsinline></video>`;}
+  cargarComs();window.scrollTo({top:0,behavior:'smooth'});
+}
+async function activarDoblajeIA(){
+  if(!actual)return;
+  const idioma=document.getElementById('lang-sel').value,box=document.getElementById('dub-box'),vid=document.getElementById('vid-el');
+  box.style.display='block';box.innerText='🧠 Generando doblaje IA en '+idioma+'...';
+  const r=await fetch('/api/dub',{method:'POST',body:idioma+'|'+actual.title+'. '+actual.desc});
+  const traducido=await r.text();
+  box.innerText='🎙️ Doblaje ('+idioma+'): '+traducido;
+  if(vid) vid.volume=0.2;
+  if('speechSynthesis' in window){
+    window.speechSynthesis.cancel();
+    const u=new SpeechSynthesisUtterance(traducido);
+    const mapLang={'Español':'es-ES','Inglés':'en-US','Japonés':'ja-JP','Francés':'fr-FR','Árabe':'ar-SA'};
+    u.lang=mapLang[idioma]||'es-ES';
+    u.onend=()=>{if(vid)vid.volume=1.0;};
+    window.speechSynthesis.speak(u);
+  }
+}
+function cerrar(){document.getElementById('pw').style.display='none';document.getElementById('slot').innerHTML='';window.speechSynthesis.cancel();}
+async function darLike(){if(!actual)return;await fetch('/api/like',{method:'POST',body:actual.id});actual.likes++;document.getElementById('pl').innerText=actual.likes;}
+async function cargarComs(){if(!actual)return;const r=await fetch('/api/comments?id='+actual.id);const l=await r.json();document.getElementById('c-list').innerHTML=l.reverse().map(c=>`<div class="c-item"><b>${c.user}:</b> ${c.text}</div>`).join('');}
+async function comentar(){const u=document.getElementById('c-user').value||'Usuario',t=document.getElementById('c-txt').value.trim();if(!t||!actual)return;await fetch('/api/comment',{method:'POST',body:actual.id+'|'+u+'|'+t});document.getElementById('c-txt').value='';cargarComs();}
+async function publicar(){
+  const pass=document.getElementById('m-pass').value,fileInp=document.getElementById('m-file'),st=document.getElementById('up-status');
+  let videoUrl=document.getElementById('m-url').value.trim();
+  if(fileInp.files.length>0){
+    const file=fileInp.files[0];
+    st.innerText='⏳ Subiendo archivo '+file.name+' al servidor...';
+    const upRes=await fetch('/api/upload?name='+encodeURIComponent(file.name),{method:'POST',headers:{'Authorization':'Bearer '+pass},body:file});
+    if(!upRes.ok){st.innerText='❌ Contraseña incorrecta o error subiendo archivo';return;}
+    videoUrl=await upRes.text();
+  }
+  if(!videoUrl)return alert('Sube un archivo o pega una URL');
+  const body=[pass,document.getElementById('m-cat').value,document.getElementById('m-chan').value||'@Dabo',document.getElementById('m-play').value||'General',document.getElementById('m-title').value,document.getElementById('m-desc').value,videoUrl,document.getElementById('m-thumb').value].join('---TYB---');
+  const r=await fetch('/api/add',{method:'POST',body});
+  if(r.ok){st.innerText='';document.getElementById('modal').style.display='none';cargar();}else{alert('Contraseña incorrecta');}
+}
+cargar();
+</script></body></html>"#;
+
 pub fn iniciar_servidor_api(_ag: Agente, puerto: u16) {
     let listener = TcpListener::bind(format!("0.0.0.0:{}", puerto)).expect("Puerto ocupado");
     let pass = env::var("VERITAS_ADMIN_PASS").unwrap_or_else(|_| "dabo2026".to_string());
