@@ -105,7 +105,16 @@ pre{background:#020617;padding:15px;border-radius:8px;color:#38bdf8;overflow-x:a
   <button onclick="crear()">Generar API Key</button>
   <p id="nueva" style="color:#34d399;font-weight:bold"></p>
 </div>
-<div class="card"><h3>📋 Licencias Activas (Clave | Empresa | Plan | Usadas | Límite)</h3><pre id="lista">Introduce tu contraseña arriba...</pre></div>
+<div class="card"><h3>📋 Licencias Activas (Clave | Empresa | Plan | Usadas | Límite | Archivo .vrt)</h3><pre id="lista">Introduce tu contraseña arriba...</pre></div>
+<div class="card">
+  <h3>🛠️ Editor en Vivo de Agentes (.vrt)</h3>
+  <p style="color:#94a3b8;font-size:13px">Carga o crea un archivo (ej. <code>examples/clinica_madrid.vrt</code>) y guárdalo directamente en el servidor:</p>
+  <input id="ruta-vrt" value="examples/comercial_rag.vrt" placeholder="Ruta del archivo .vrt" style="width:280px">
+  <button onclick="cargarVrt()" style="background:#334155">📂 Abrir Archivo</button>
+  <button onclick="guardarVrt()" style="background:#059669">💾 Compilar y Guardar</button>
+  <textarea id="editor-vrt" style="width:100%;height:260px;box-sizing:border-box;background:#020617;color:#a5f3fc;font-family:monospace;font-size:13px;border:1px solid #334155;border-radius:8px;padding:12px;margin-top:12px" placeholder="Aquí aparecerá el código .vrt..."></textarea>
+  <p id="msg-vrt" style="font-weight:bold;margin-top:8px"></p>
+</div>
 <script>
 async function cargar(){
   const p=document.getElementById('pass').value;
@@ -120,6 +129,20 @@ async function crear(){
   const t=await r.text();
   document.getElementById('nueva').innerText=t;
   cargar();
+}
+async function cargarVrt(){
+  const p=document.getElementById('pass').value, ruta=document.getElementById('ruta-vrt').value.trim();
+  const r=await fetch('/api/admin/read_vrt',{method:'POST',body:p+"|"+ruta});
+  const t=await r.text();
+  if(t.startsWith('❌')) { document.getElementById('msg-vrt').style.color='#f87171'; document.getElementById('msg-vrt').innerText=t; }
+  else { document.getElementById('editor-vrt').value=t; document.getElementById('msg-vrt').style.color='#34d399'; document.getElementById('msg-vrt').innerText='✅ Archivo cargado: '+ruta; }
+}
+async function guardarVrt(){
+  const p=document.getElementById('pass').value, ruta=document.getElementById('ruta-vrt').value.trim(), cod=document.getElementById('editor-vrt').value;
+  const r=await fetch('/api/admin/write_vrt',{method:'POST',body:p+"---VRT---"+ruta+"---VRT---"+cod});
+  const t=await r.text();
+  document.getElementById('msg-vrt').style.color=t.startsWith('✅')?'#34d399':'#f87171';
+  document.getElementById('msg-vrt').innerText=t;
 }
 </script></body></html>"#;
 const WIDGET_JS: &str = r#"(function(){
@@ -206,6 +229,47 @@ pub fn iniciar_servidor_api(agente: Agente, puerto: u16) {
 
             if req.starts_with("POST /api/admin/list") {
                 let resp_txt = if body == admin_pass { listar_licencias() } else { "❌ Contraseña incorrecta".to_string() };
+                let r = format!("HTTP/1.1 200 OK\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Length: {}\r\n\r\n{}", resp_txt.len(), resp_txt);
+                let _ = stream.write_all(r.as_bytes());
+                continue;
+            }
+
+            if req.starts_with("POST /api/admin/read_vrt") {
+                let p: Vec<&str> = body.splitn(2, '|').collect();
+                let resp_txt = if p.len() == 2 && p[0] == admin_pass {
+                    let ruta = p[1].trim();
+                    if ruta.contains("..") || !ruta.ends_with(".vrt") {
+                        "❌ Ruta no permitida (debe acabar en .vrt)".to_string()
+                    } else {
+                        fs::read_to_string(ruta).unwrap_or_else(|_| "❌ Archivo no encontrado (puedes escribir el código abajo y pulsar Guardar para crearlo)".to_string())
+                    }
+                } else {
+                    "❌ Contraseña incorrecta".to_string()
+                };
+                let r = format!("HTTP/1.1 200 OK\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Length: {}\r\n\r\n{}", resp_txt.len(), resp_txt);
+                let _ = stream.write_all(r.as_bytes());
+                continue;
+            }
+
+            if req.starts_with("POST /api/admin/write_vrt") {
+                let p: Vec<&str> = body.splitn(3, "---VRT---").collect();
+                let resp_txt = if p.len() == 3 && p[0] == admin_pass {
+                    let ruta = p[1].trim();
+                    let codigo_nuevo = p[2];
+                    if ruta.contains("..") || !ruta.ends_with(".vrt") {
+                        "❌ Ruta no permitida (debe acabar en .vrt)".to_string()
+                    } else {
+                        match compilar_veritas(codigo_nuevo) {
+                            Ok(ag) => match fs::write(ruta, codigo_nuevo) {
+                                Ok(_) => format!("✅ Agente '{}' compilado y guardado en vivo en {}", ag.nombre, ruta),
+                                Err(e) => format!("❌ Error al guardar archivo: {}", e),
+                            },
+                            Err(err_sintaxis) => format!("❌ Error de sintaxis .vrt (no guardado): {}", err_sintaxis),
+                        }
+                    }
+                } else {
+                    "❌ Contraseña incorrecta".to_string()
+                };
                 let r = format!("HTTP/1.1 200 OK\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Length: {}\r\n\r\n{}", resp_txt.len(), resp_txt);
                 let _ = stream.write_all(r.as_bytes());
                 continue;
