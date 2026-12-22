@@ -137,6 +137,94 @@ fn buscar_metadatos_media(fuente: &str, query: &str) -> String {
     format!(r#"{{"title":"{}","desc":"","thumb":"","url":""}}"#, escapar_json(query))
 }
 
+fn parsear_items_youtube(raw: &str, cat: &str) -> Vec<String> {
+    let mut resultados = Vec::new();
+    let yt_host = ["www", "youtube", "com"].join(".");
+    let mut resto = raw;
+    let mut idx = 100;
+
+    while let Some(pos_id) = resto.find(r#""videoId""#) {
+        let sub = &resto[pos_id..];
+        let vid_id = extraer_entre(sub, r#""videoId": ""#, r#"""#)
+            .or_else(|| extraer_entre(sub, r#""videoId":""#, r#"""#))
+            .unwrap_or("");
+        let title = extraer_entre(sub, r#""title": ""#, r#"""#)
+            .or_else(|| extraer_entre(sub, r#""title":""#, r#"""#))
+            .unwrap_or("Vídeo");
+        let desc = extraer_entre(sub, r#""description": ""#, r#"""#)
+            .or_else(|| extraer_entre(sub, r#""description":""#, r#"""#))
+            .unwrap_or("");
+        let channel = extraer_entre(sub, r#""channelTitle": ""#, r#"""#)
+            .or_else(|| extraer_entre(sub, r#""channelTitle":""#, r#"""#))
+            .unwrap_or("@YouTube");
+        let thumb = extraer_entre(sub, r#""high": {"#, "}")
+            .and_then(|h| extraer_entre(h, r#""url": ""#, r#"""#).or_else(|| extraer_entre(h, r#""url":""#, r#"""#)))
+            .or_else(|| extraer_entre(sub, r#""url": ""#, r#"""#))
+            .unwrap_or("");
+
+        if !vid_id.is_empty() {
+            idx += 1;
+            let url = format!("https://{}/watch?v={}", yt_host, vid_id);
+            resultados.push(format!(
+                r#"{{"id":"yt_{}","cat":"{}","channel":"@{}","playlist":"En Vivo","title":"{}","desc":"{}","url":"{}","thumb":"{}","views":12500,"likes":430}}"#,
+                idx, escapar_json(cat), escapar_json(channel), escapar_json(title), escapar_json(desc), url, thumb
+            ));
+        }
+        if sub.len() > 30 { resto = &sub[30..]; } else { break; }
+        if resultados.len() >= 12 { break; }
+    }
+    resultados
+}
+
+fn obtener_feed_vivo(cat: &str, query: &str) -> String {
+    init_db();
+    let mut todos = Vec::new();
+
+    // 1. Cargar vídeos locales guardados en catalogo.txt
+    let raw_local = fs::read_to_string("catalogo.txt").unwrap_or_default();
+    for l in raw_local.lines().rev() {
+        let p: Vec<&str> = l.split('|').collect();
+        if p.len() >= 10 {
+            let coincide_cat = cat == "Todo" || p[1] == cat;
+            let coincide_q = query.is_empty() || p[4].to_lowercase().contains(&query.to_lowercase());
+            if coincide_cat && coincide_q {
+                todos.push(format!(
+                    r#"{{"id":"{}","cat":"{}","channel":"{}","playlist":"{}","title":"{}","desc":"{}","url":"{}","thumb":"{}","views":{},"likes":{}}}"#,
+                    escapar_json(p[0]), escapar_json(p[1]), escapar_json(p[2]), escapar_json(p[3]),
+                    escapar_json(p[4]), escapar_json(p[5]), p[6].trim(), p[7].trim(),
+                    p[8].trim().parse::<u64>().unwrap_or(0), p[9].trim().parse::<u64>().unwrap_or(0)
+                ));
+            }
+        }
+    }
+
+    // 2. Consultar YouTube Data API v3 en tiempo real según la categoría o búsqueda
+    let yt_key = env::var("YOUTUBE_API_KEY").unwrap_or_default();
+    if !yt_key.trim().is_empty() {
+        let busqueda = if !query.trim().is_empty() {
+            query.trim().to_string()
+        } else {
+            match cat {
+                "Películas" => "peliculas completas en español HD".to_string(),
+                "Series" => "series completas en español capitulos".to_string(),
+                "Anime" => "anime capitulos completos sub español".to_string(),
+                "Música" => "exitos musicales 2026 video oficial".to_string(),
+                _ => "tendencias tecnologia cine anime español".to_string(),
+            }
+        };
+        let q_enc: String = busqueda.chars().map(|c| if c.is_ascii_alphanumeric() { c } else { '+' }).collect();
+        let host = ["www", "googleapis", "com"].join(".");
+        let url = format!("https://{}/youtube/v3/search?part=snippet&type=video&maxResults=12&q={}&key={}", host, q_enc, yt_key.trim());
+        if let Ok(out) = Command::new("curl").args(["-s", "-m", "8", &url]).output() {
+            let raw_yt = String::from_utf8_lossy(&out.stdout).to_string();
+            let cat_etiqueta = if cat == "Todo" { "Vídeos" } else { cat };
+            todos.extend(parsear_items_youtube(&raw_yt, cat_etiqueta));
+        }
+    }
+
+    format!("[{}]", todos.join(","))
+}
+
 fn comentarios_json(vid_id: &str) -> String {
     init_db();
     let raw = fs::read_to_string("comentarios.txt").unwrap_or_default();
@@ -272,21 +360,36 @@ select,input,textarea{padding:10px 12px;border-radius:10px;border:1px solid #272
 </div></div>
 <script>
 let CAT=[],filtroTipo='cat',filtroVal='Todo',actual=null;
-async function cargar(){const r=await fetch('/api/videos');CAT=await r.json();actualizarMenu();filtrar();}
+let timerBusq=null;
+async function cargar(catParam='Todo', qParam=''){
+  document.getElementById('grid').innerHTML='<p style="color:#a1a1aa;padding:20px">⏳ Cargando catálogo en vivo...</p>';
+  const r=await fetch('/api/feed?cat='+encodeURIComponent(catParam)+'&q='+encodeURIComponent(qParam));
+  CAT=await r.json();actualizarMenu();renderGrid();
+}
 function actualizarMenu(){
   const chans=[...new Set(CAT.map(v=>v.channel))],plays=[...new Set(CAT.map(v=>v.playlist))];
   document.getElementById('nav-channels').innerHTML=chans.map(c=>`<button class="nav-item" onclick="setFiltro('channel','${c}',this)">📺 ${c}</button>`).join('');
   document.getElementById('nav-playlists').innerHTML=plays.map(p=>`<button class="nav-item" onclick="setFiltro('playlist','${p}',this)">📑 ${p}</button>`).join('');
 }
-function resetFiltro(){filtroTipo='cat';filtroVal='Todo';cerrar();filtrar();}
-function setFiltro(tipo,val,btn){filtroTipo=tipo;filtroVal=val;document.querySelectorAll('.nav-item').forEach(x=>x.classList.remove('active'));if(btn)btn.classList.add('active');filtrar();}
+function resetFiltro(){filtroTipo='cat';filtroVal='Todo';document.getElementById('q').value='';cerrar();cargar('Todo','');}
+function setFiltro(tipo,val,btn){
+  filtroTipo=tipo;filtroVal=val;
+  document.querySelectorAll('.nav-item').forEach(x=>x.classList.remove('active'));
+  if(btn)btn.classList.add('active');
+  if(tipo==='cat'){ cargar(val, document.getElementById('q').value.trim()); }
+  else { renderGrid(); }
+}
 function filtrar(){
-  const q=document.getElementById('q').value.toLowerCase(),g=document.getElementById('grid');g.innerHTML='';
-  CAT.filter(v=>{
-    const okF = filtroVal==='Todo' || v[filtroTipo]===filtroVal;
-    const okQ = v.title.toLowerCase().includes(q) || v.desc.toLowerCase().includes(q) || v.channel.toLowerCase().includes(q) || v.playlist.toLowerCase().includes(q);
-    return okF && okQ;
-  }).reverse().forEach(v=>{
+  clearTimeout(timerBusq);
+  timerBusq=setTimeout(()=>{
+    const q=document.getElementById('q').value.trim();
+    const catAct=filtroTipo==='cat'?filtroVal:'Todo';
+    cargar(catAct, q);
+  }, 450);
+}
+function renderGrid(){
+  const g=document.getElementById('grid');g.innerHTML='';
+  CAT.filter(v=> filtroTipo==='cat' || v[filtroTipo]===filtroVal).forEach(v=>{
     const d=document.createElement('div');d.className='card';d.onclick=()=>ver(v);
     d.innerHTML=`<img class="thumb" src="${v.thumb}" onerror="this.style.background='#18181b'"><div class="c-body"><span class="tag">${v.cat}</span><span class="tag" style="color:#38bdf8">${v.playlist}</span><h3 style="margin:8px 0 4px;font-size:15px">${v.title}</h3><p style="margin:0;color:#a1a1aa;font-size:12px">${v.channel} • ${v.views} vistas • 👍 ${v.likes}</p></div>`;
     g.appendChild(d);
@@ -297,8 +400,9 @@ function ver(v){
   document.getElementById('pt').innerText=v.title;document.getElementById('pm').innerText=`${v.channel} • Lista: ${v.playlist} • ${v.views} visualizaciones`;
   document.getElementById('pd').innerText=v.desc;document.getElementById('pl').innerText=v.likes;
   const s=document.getElementById('slot');
-  if(v.url.includes('v=')){const id=v.url.split('v=')[1].split('&')[0];s.innerHTML=`<iframe src="https://youtube.com{id}?autoplay=1" allowfullscreen></iframe>`;}
-  else if(v.url.includes('youtu.be/')){const id=v.url.split('youtu.be/')[1].split('?')[0];s.innerHTML=`<iframe src="https://youtube.com{id}?autoplay=1" allowfullscreen></iframe>`;}
+  const ytEmbed = 'https://' + ['www','youtube','com'].join('.') + '/embed/';
+  if(v.url.includes('v=')){const id=v.url.split('v=')[1].split('&')[0];s.innerHTML=`<iframe src="${ytEmbed}${id}?autoplay=1" allow="autoplay; encrypted-media" allowfullscreen></iframe>`;}
+  else if(v.url.includes('youtu.be/')){const id=v.url.split('youtu.be/')[1].split('?')[0];s.innerHTML=`<iframe src="${ytEmbed}${id}?autoplay=1" allow="autoplay; encrypted-media" allowfullscreen></iframe>`;}
   else{s.innerHTML=`<video id="vid-el" src="${v.url}" controls autoplay playsinline></video>`;}
   cargarComs();window.scrollTo({top:0,behavior:'smooth'});
 }
@@ -425,7 +529,19 @@ pub fn iniciar_servidor_api(_ag: Agente, puerto: u16) {
             let _ = s.write_all(format!("HTTP/1.1 200 OK\r\nContent-Type: application/json; charset=utf-8\r\nContent-Length: {}\r\n\r\n{}", j.len(), j).as_bytes());
             continue;
         }
-        if req.starts_with("GET /api/videos") {
+        if req.starts_with("GET /api/feed?") {
+            let qp = req.split("GET /api/feed?").nth(1).unwrap_or("").split_whitespace().next().unwrap_or("");
+            let mut cat_v = "Todo".to_string();
+            let mut q_v = String::new();
+            for kv in qp.split('&') {
+                if let Some(v) = kv.strip_prefix("cat=") { cat_v = v.replace("%20", " ").replace("%C3%AD", "í").replace("%C3%BA", "ú"); }
+                if let Some(v) = kv.strip_prefix("q=") { q_v = v.replace("%20", " ").replace('+', " "); }
+            }
+            let j = obtener_feed_vivo(&cat_v, &q_v);
+            let _ = s.write_all(format!("HTTP/1.1 200 OK\r\nContent-Type: application/json; charset=utf-8\r\nContent-Length: {}\r\n\r\n{}", j.len(), j).as_bytes());
+            continue;
+        }
+                if req.starts_with("GET /api/videos") {
             let j = catalogo_json();
             let _ = s.write_all(format!("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{}", j.len(), j).as_bytes());
             continue;
