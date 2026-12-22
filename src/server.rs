@@ -73,6 +73,70 @@ fn traducir_doblaje_ia(texto: &str, idioma: &str) -> String {
     texto.to_string()
 }
 
+fn buscar_metadatos_media(fuente: &str, query: &str) -> String {
+    let q_enc: String = query.chars().map(|c| if c.is_ascii_alphanumeric() { c } else { '+' }).collect();
+
+    if fuente == "youtube" {
+        let yt_key = env::var("YOUTUBE_API_KEY").unwrap_or_default();
+        if !yt_key.trim().is_empty() {
+            let host = ["www", "googleapis", "com"].join(".");
+            let url = format!("https://{}/youtube/v3/search?part=snippet&type=video&maxResults=1&q={}&key={}", host, q_enc, yt_key.trim());
+            if let Ok(out) = Command::new("curl").args(["-s", "-m", "8", &url]).output() {
+                let raw = String::from_utf8_lossy(&out.stdout).to_string();
+                let vid_id = extraer_entre(&raw, r#""videoId": ""#, r#"""#).or_else(|| extraer_entre(&raw, r#""videoId":""#, r#"""#)).unwrap_or("");
+                let title = extraer_entre(&raw, r#""title": ""#, r#"""#).or_else(|| extraer_entre(&raw, r#""title":""#, r#"""#)).unwrap_or(query);
+                let desc = extraer_entre(&raw, r#""description": ""#, r#"""#).or_else(|| extraer_entre(&raw, r#""description":""#, r#"""#)).unwrap_or("");
+                let thumb = extraer_entre(&raw, r#""url": ""#, r#"""#).or_else(|| extraer_entre(&raw, r#""url":""#, r#"""#)).unwrap_or("");
+                let yt_host = ["www", "youtube", "com"].join(".");
+                let video_url = if !vid_id.is_empty() { format!("https://{}/watch?v={}", yt_host, vid_id) } else { String::new() };
+                return format!(r#"{{"title":"{}","desc":"{}","thumb":"{}","url":"{}"}}"#, escapar_json(title), escapar_json(desc), thumb, video_url);
+            }
+        }
+    }
+
+    if fuente == "anime" {
+        let host = ["api", "jikan", "moe"].join(".");
+        let url = format!("https://{}/v4/anime?q={}&limit=1", host, q_enc);
+        if let Ok(out) = Command::new("curl").args(["-s", "-m", "8", &url]).output() {
+            let raw = String::from_utf8_lossy(&out.stdout).to_string();
+            let title = extraer_entre(&raw, r#""title":""#, r#"""#).or_else(|| extraer_entre(&raw, r#""title": ""#, r#"""#)).unwrap_or(query);
+            let desc = extraer_entre(&raw, r#""synopsis":""#, r#"""#).or_else(|| extraer_entre(&raw, r#""synopsis": ""#, r#"""#)).unwrap_or("");
+            let thumb = extraer_entre(&raw, r#""large_image_url":""#, r#"""#).or_else(|| extraer_entre(&raw, r#""image_url":""#, r#"""#)).unwrap_or("");
+            return format!(r#"{{"title":"{}","desc":"{}","thumb":"{}","url":""}}"#, escapar_json(title), escapar_json(desc), thumb);
+        }
+    }
+
+    if fuente == "tmdb" {
+        let tmdb_key = env::var("TMDB_API_KEY").unwrap_or_default();
+        if !tmdb_key.trim().is_empty() {
+            let host = ["api", "themoviedb", "org"].join(".");
+            let url = format!("https://{}/3/search/multi?api_key={}&language=es-ES&query={}", host, tmdb_key.trim(), q_enc);
+            if let Ok(out) = Command::new("curl").args(["-s", "-m", "8", &url]).output() {
+                let raw = String::from_utf8_lossy(&out.stdout).to_string();
+                let title = extraer_entre(&raw, r#""title":""#, r#"""#).or_else(|| extraer_entre(&raw, r#""name":""#, r#"""#)).unwrap_or(query);
+                let overview = extraer_entre(&raw, r#""overview":""#, r#"""#).unwrap_or("");
+                let poster = extraer_entre(&raw, r#""poster_path":""#, r#"""#).unwrap_or("");
+                let img_host = ["image", "tmdb", "org"].join(".");
+                let thumb = if !poster.is_empty() { format!("https://{}/t/p/w500{}", img_host, poster) } else { String::new() };
+                return format!(r#"{{"title":"{}","desc":"{}","thumb":"{}","url":""}}"#, escapar_json(title), escapar_json(overview), thumb);
+            }
+        }
+    }
+
+    let host_tv = ["api", "tvmaze", "com"].join(".");
+    let url_tv = format!("https://{}/singlesearch/shows?q={}", host_tv, q_enc);
+    if let Ok(out) = Command::new("curl").args(["-s", "-m", "8", &url_tv]).output() {
+        let raw = String::from_utf8_lossy(&out.stdout).to_string();
+        if let Some(title) = extraer_entre(&raw, r#""name":""#, r#"""#) {
+            let thumb = extraer_entre(&raw, r#""original":""#, r#"""#).or_else(|| extraer_entre(&raw, r#""medium":""#, r#"""#)).unwrap_or("");
+            let desc_raw = extraer_entre(&raw, r#""summary":""#, r#"""#).unwrap_or("");
+            let desc = desc_raw.replace("<p>", "").replace("</p>", "").replace("<b>", "").replace("</b>", "");
+            return format!(r#"{{"title":"{}","desc":"{}","thumb":"{}","url":""}}"#, escapar_json(title), escapar_json(&desc), thumb);
+        }
+    }
+    format!(r#"{{"title":"{}","desc":"","thumb":"","url":""}}"#, escapar_json(query))
+}
+
 fn comentarios_json(vid_id: &str) -> String {
     init_db();
     let raw = fs::read_to_string("comentarios.txt").unwrap_or_default();
@@ -183,6 +247,16 @@ select,input,textarea{padding:10px 12px;border-radius:10px;border:1px solid #272
 
 <div id="modal"><div class="m-box">
   <h3 style="margin-top:0">📤 Subir a TUYOUBE (Archivo o Enlace)</h3>
+  <div style="display:flex;gap:6px;margin-bottom:10px;flex-wrap:wrap">
+    <select id="api-src" style="margin:0;width:auto">
+      <option value="youtube">▶️ YouTube</option>
+      <option value="tmdb">🎬 TMDB</option>
+      <option value="anime">⛩️ Anime (Jikan)</option>
+      <option value="tvmaze">📺 TVMaze</option>
+    </select>
+    <input id="tmdb-q" placeholder="Buscar título..." style="margin:0;flex:1">
+    <button onclick="buscarTMDB()" style="background:#0284c7;color:#fff;border:none;padding:8px 14px;border-radius:10px;cursor:pointer;font-weight:bold">Buscar</button>
+  </div>
   <input id="m-pass" type="password" placeholder="Contraseña (dabo2026)">
   <select id="m-cat"><option value="Películas">🎬 Películas</option><option value="Series">📺 Series</option><option value="Anime">⛩️ Anime</option><option value="Vídeos">🔥 Vídeos</option><option value="Música">🎵 Música</option></select>
   <input id="m-chan" placeholder="Nombre del Canal (ej. @DaboCine)" value="@DaboOficial">
@@ -249,6 +323,18 @@ function cerrar(){document.getElementById('pw').style.display='none';document.ge
 async function darLike(){if(!actual)return;await fetch('/api/like',{method:'POST',body:actual.id});actual.likes++;document.getElementById('pl').innerText=actual.likes;}
 async function cargarComs(){if(!actual)return;const r=await fetch('/api/comments?id='+actual.id);const l=await r.json();document.getElementById('c-list').innerHTML=l.reverse().map(c=>`<div class="c-item"><b>${c.user}:</b> ${c.text}</div>`).join('');}
 async function comentar(){const u=document.getElementById('c-user').value||'Usuario',t=document.getElementById('c-txt').value.trim();if(!t||!actual)return;await fetch('/api/comment',{method:'POST',body:actual.id+'|'+u+'|'+t});document.getElementById('c-txt').value='';cargarComs();}
+async function buscarTMDB(){
+  const q=document.getElementById('tmdb-q').value.trim(), src=document.getElementById('api-src').value;
+  if(!q)return;
+  document.getElementById('up-status').innerText='🔍 Consultando '+src.toUpperCase()+'...';
+  const r=await fetch('/api/meta?src='+src+'&q='+encodeURIComponent(q));
+  const d=await r.json();
+  if(d.title) document.getElementById('m-title').value=d.title;
+  if(d.desc) document.getElementById('m-desc').value=d.desc;
+  if(d.thumb) document.getElementById('m-thumb').value=d.thumb;
+  if(d.url) document.getElementById('m-url').value=d.url;
+  document.getElementById('up-status').innerText='✅ Datos cargados desde '+src.toUpperCase();
+}
 async function publicar(){
   const pass=document.getElementById('m-pass').value,fileInp=document.getElementById('m-file'),st=document.getElementById('up-status');
   let videoUrl=document.getElementById('m-url').value.trim();
@@ -326,6 +412,19 @@ pub fn iniciar_servidor_api(_ag: Agente, puerto: u16) {
             continue;
         }
 
+        if req.starts_with("GET /api/meta?") {
+            let query_part = req.split("GET /api/meta?").nth(1).unwrap_or("").split_whitespace().next().unwrap_or("");
+            let mut src = "tvmaze";
+            let mut q_val = "";
+            for kv in query_part.split('&') {
+                if let Some(v) = kv.strip_prefix("src=") { src = v; }
+                if let Some(v) = kv.strip_prefix("q=") { q_val = v; }
+            }
+            let q_clean = q_val.replace("%20", " ").replace('+', " ");
+            let j = buscar_metadatos_media(src, &q_clean);
+            let _ = s.write_all(format!("HTTP/1.1 200 OK\r\nContent-Type: application/json; charset=utf-8\r\nContent-Length: {}\r\n\r\n{}", j.len(), j).as_bytes());
+            continue;
+        }
         if req.starts_with("GET /api/videos") {
             let j = catalogo_json();
             let _ = s.write_all(format!("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{}", j.len(), j).as_bytes());
