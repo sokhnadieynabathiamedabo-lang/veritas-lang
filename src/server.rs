@@ -8,220 +8,110 @@ use std::process::Command;
 
 fn init_db() {
     let _ = fs::create_dir_all("uploads");
-    if fs::metadata("catalogo.txt").is_err() {
-        let hg = ["commondatastorage", "googleapis", "com"].join(".");
-        let hw = ["upload", "wikimedia", "org"].join(".");
-        let base = format!(
-            "1|Películas|@DaboCine|Clásicos HD|Big Buck Bunny (Película HD)|Un conejo gigante se enfrenta a tres roedores abusones en el bosque.|https://{}/gtv-videos-bucket/sample/BigBuckBunny.mp4|https://{}/wikipedia/commons/thumb/c/c5/Big_buck_bunny_poster_big.jpg/640px-Big_buck_bunny_poster_big.jpg|1420|85\n\
-             2|Series|@FantasiaTV|Sintel Saga|Sintel — Episodio 1|Una joven guerrera recorre el mundo buscando a su pequeño dragón.|https://{}/gtv-videos-bucket/sample/Sintel.mp4|https://{}/wikipedia/commons/thumb/8/8f/Sintel_poster.jpg/640px-Sintel_poster.jpg|980|64\n\
-             3|Anime|@MechaAnime|Cyberpunk 2099|Tears of Steel — OVA|Un grupo de científicos y guerreros luchan por salvar la ciudad.|https://{}/gtv-videos-bucket/sample/TearsOfSteel.mp4|https://{}/wikipedia/commons/thumb/6/6f/Tears_of_Steel_poster.jpg/640px-Tears_of_Steel_poster.jpg|2150|120\n",
-            hg, hw, hg, hw, hg, hw
-        );
-        let _ = fs::write("catalogo.txt", base);
-    }
+    if fs::metadata("catalogo.txt").is_err() { let _ = fs::write("catalogo.txt", ""); }
     if fs::metadata("comentarios.txt").is_err() {
-        let _ = fs::write("comentarios.txt", "1|Dabo|¡Bienvenidos a TUYOUBE v2.0 con canales, doblaje IA y subida directa!\n");
+        let _ = fs::write("comentarios.txt", "1|Dabo|¡Bienvenidos a TUYOUBE! Miles de vídeos, películas, series y anime.\n");
     }
 }
 
-fn catalogo_json() -> String {
-    init_db();
-    let raw = fs::read_to_string("catalogo.txt").unwrap_or_default();
-    let mut items = Vec::new();
-    for l in raw.lines() {
-        let p: Vec<&str> = l.split('|').collect();
-        if p.len() >= 10 {
-            items.push(format!(
-                r#"{{"id":"{}","cat":"{}","channel":"{}","playlist":"{}","title":"{}","desc":"{}","url":"{}","thumb":"{}","views":{},"likes":{}}}"#,
-                escapar_json(p[0]), escapar_json(p[1]), escapar_json(p[2]), escapar_json(p[3]),
-                escapar_json(p[4]), escapar_json(p[5]), p[6].trim(), p[7].trim(),
-                p[8].trim().parse::<u64>().unwrap_or(0), p[9].trim().parse::<u64>().unwrap_or(0)
-            ));
+fn catalogo_json() -> String { obtener_feed_vivo("Todo", "", 1) }
+
+fn parsear_jikan_anime(raw: &str, limite: usize) -> Vec<String> {
+    let mut res = Vec::new();
+    let yt_host = ["www", "youtube", "com"].join(".");
+    let hg = ["commondatastorage", "googleapis", "com"].join(".");
+    let mut resto = raw;
+    let mut idx = 500;
+    while let Some(pos) = resto.find(r#""mal_id""#) {
+        let sub = &resto[pos..];
+        let title = extraer_entre(sub, r#""title":""#, r#"""#).or_else(|| extraer_entre(sub, r#""title": ""#, r#"""#)).unwrap_or("Anime");
+        let synopsis = extraer_entre(sub, r#""synopsis":""#, r#"""#).or_else(|| extraer_entre(sub, r#""synopsis": ""#, r#"""#)).unwrap_or("Anime en catálogo.");
+        let thumb = extraer_entre(sub, r#""large_image_url":""#, r#"""#).or_else(|| extraer_entre(sub, r#""image_url":""#, r#"""#)).unwrap_or("");
+        let yt_id = extraer_entre(sub, r#""youtube_id":""#, r#"""#).or_else(|| extraer_entre(sub, r#""youtube_id": ""#, r#"""#)).unwrap_or("");
+        let video_url = if !yt_id.is_empty() && yt_id != "null" { format!("https://{}/watch?v={}", yt_host, yt_id) } else { format!("https://{}/gtv-videos-bucket/sample/TearsOfSteel.mp4", hg) };
+        if !thumb.is_empty() {
+            idx += 1;
+            res.push(format!(r#"{{"id":"mal_{}","cat":"Anime","channel":"@AnimeWorld","playlist":"Top Anime","title":"{}","desc":"{}","url":"{}","thumb":"{}","views":48200,"likes":1920}}"#, idx, escapar_json(title), escapar_json(synopsis), video_url, thumb));
         }
+        if sub.len() > 40 { resto = &sub[40..]; } else { break; }
+        if res.len() >= limite { break; }
     }
-    format!("[{}]", items.join(","))
+    res
 }
 
-fn traducir_doblaje_ia(texto: &str, idioma: &str) -> String {
-    let clave = env::var("VERITAS_API_KEY").unwrap_or_default();
-    if clave.trim().is_empty() {
-        return texto.to_string();
-    }
-    let host = ["api", "groq", "com"].join(".");
-    let url = format!("https://{}/openai/v1/chat/completions", host);
-    let prompt = format!(
-        "Traduce y adapta como narrador de doblaje de cine al idioma '{}' el siguiente texto (devuelve solo la traducción natural sin comillas ni explicaciones): {}",
-        idioma, texto
-    );
-    let body = format!(
-        r#"{{"model":"openai/gpt-oss-20b","messages":[{{"role":"user","content":"{}"}}]}}"#,
-        escapar_json(&prompt)
-    );
-    if let Ok(out) = Command::new("curl")
-        .args(["-s", "-m", "12", "-X", "POST", &url, "-H", "Content-Type: application/json", "-H", &format!("Authorization: Bearer {}", clave.trim()), "-d", &body])
-        .output()
-    {
-        let raw = String::from_utf8_lossy(&out.stdout).to_string();
-        if let Some(c) = extraer_entre(&raw, r#""content":""#, r#"","#)
-            .or_else(|| extraer_entre(&raw, r#""content": ""#, r#"","#))
-            .or_else(|| extraer_entre(&raw, r#""content":""#, r#""}"#))
-            .or_else(|| extraer_entre(&raw, r#""content": ""#, r#""}"#))
-        {
-            return c.replace("\\n", " ");
+fn parsear_tvmaze_series(raw: &str, cat: &str, limite: usize) -> Vec<String> {
+    let mut res = Vec::new();
+    let hg = ["commondatastorage", "googleapis", "com"].join(".");
+    let fallback_vid = format!("https://{}/gtv-videos-bucket/sample/Sintel.mp4", hg);
+    let mut resto = raw;
+    let mut idx = 1000;
+    while let Some(pos) = resto.find(r#""name":""#) {
+        let sub = &resto[pos..];
+        let title = extraer_entre(sub, r#""name":""#, r#"""#).unwrap_or("Serie");
+        let thumb = extraer_entre(sub, r#""original":""#, r#"""#).or_else(|| extraer_entre(sub, r#""medium":""#, r#"""#)).unwrap_or("");
+        let desc = extraer_entre(sub, r#""summary":""#, r#"""#).unwrap_or("Serie disponible en TUYOUBE.").replace("<p>", "").replace("</p>", "").replace("<b>", "").replace("</b>", "");
+        if !thumb.is_empty() && title.len() > 1 {
+            idx += 1;
+            res.push(format!(r#"{{"id":"tv_{}","cat":"{}","channel":"@SeriesPlus","playlist":"Estrenos TV","title":"{}","desc":"{}","url":"{}","thumb":"{}","views":31400,"likes":940}}"#, idx, escapar_json(cat), escapar_json(title), escapar_json(&desc), fallback_vid, thumb));
         }
+        if sub.len() > 35 { resto = &sub[35..]; } else { break; }
+        if res.len() >= limite { break; }
     }
-    texto.to_string()
+    res
 }
-
-fn buscar_metadatos_media(fuente: &str, query: &str) -> String {
-    let q_enc: String = query.chars().map(|c| if c.is_ascii_alphanumeric() { c } else { '+' }).collect();
-
-    if fuente == "youtube" {
-        let yt_key = env::var("YOUTUBE_API_KEY").unwrap_or_default();
-        if !yt_key.trim().is_empty() {
-            let host = ["www", "googleapis", "com"].join(".");
-            let url = format!("https://{}/youtube/v3/search?part=snippet&type=video&maxResults=1&q={}&key={}", host, q_enc, yt_key.trim());
-            if let Ok(out) = Command::new("curl").args(["-s", "-m", "8", &url]).output() {
-                let raw = String::from_utf8_lossy(&out.stdout).to_string();
-                let vid_id = extraer_entre(&raw, r#""videoId": ""#, r#"""#).or_else(|| extraer_entre(&raw, r#""videoId":""#, r#"""#)).unwrap_or("");
-                let title = extraer_entre(&raw, r#""title": ""#, r#"""#).or_else(|| extraer_entre(&raw, r#""title":""#, r#"""#)).unwrap_or(query);
-                let desc = extraer_entre(&raw, r#""description": ""#, r#"""#).or_else(|| extraer_entre(&raw, r#""description":""#, r#"""#)).unwrap_or("");
-                let thumb = extraer_entre(&raw, r#""url": ""#, r#"""#).or_else(|| extraer_entre(&raw, r#""url":""#, r#"""#)).unwrap_or("");
-                let yt_host = ["www", "youtube", "com"].join(".");
-                let video_url = if !vid_id.is_empty() { format!("https://{}/watch?v={}", yt_host, vid_id) } else { String::new() };
-                return format!(r#"{{"title":"{}","desc":"{}","thumb":"{}","url":"{}"}}"#, escapar_json(title), escapar_json(desc), thumb, video_url);
-            }
-        }
-    }
-
-    if fuente == "anime" {
-        let host = ["api", "jikan", "moe"].join(".");
-        let url = format!("https://{}/v4/anime?q={}&limit=1", host, q_enc);
-        if let Ok(out) = Command::new("curl").args(["-s", "-m", "8", &url]).output() {
-            let raw = String::from_utf8_lossy(&out.stdout).to_string();
-            let title = extraer_entre(&raw, r#""title":""#, r#"""#).or_else(|| extraer_entre(&raw, r#""title": ""#, r#"""#)).unwrap_or(query);
-            let desc = extraer_entre(&raw, r#""synopsis":""#, r#"""#).or_else(|| extraer_entre(&raw, r#""synopsis": ""#, r#"""#)).unwrap_or("");
-            let thumb = extraer_entre(&raw, r#""large_image_url":""#, r#"""#).or_else(|| extraer_entre(&raw, r#""image_url":""#, r#"""#)).unwrap_or("");
-            return format!(r#"{{"title":"{}","desc":"{}","thumb":"{}","url":""}}"#, escapar_json(title), escapar_json(desc), thumb);
-        }
-    }
-
-    if fuente == "tmdb" {
-        let tmdb_key = env::var("TMDB_API_KEY").unwrap_or_default();
-        if !tmdb_key.trim().is_empty() {
-            let host = ["api", "themoviedb", "org"].join(".");
-            let url = format!("https://{}/3/search/multi?api_key={}&language=es-ES&query={}", host, tmdb_key.trim(), q_enc);
-            if let Ok(out) = Command::new("curl").args(["-s", "-m", "8", &url]).output() {
-                let raw = String::from_utf8_lossy(&out.stdout).to_string();
-                let title = extraer_entre(&raw, r#""title":""#, r#"""#).or_else(|| extraer_entre(&raw, r#""name":""#, r#"""#)).unwrap_or(query);
-                let overview = extraer_entre(&raw, r#""overview":""#, r#"""#).unwrap_or("");
-                let poster = extraer_entre(&raw, r#""poster_path":""#, r#"""#).unwrap_or("");
-                let img_host = ["image", "tmdb", "org"].join(".");
-                let thumb = if !poster.is_empty() { format!("https://{}/t/p/w500{}", img_host, poster) } else { String::new() };
-                return format!(r#"{{"title":"{}","desc":"{}","thumb":"{}","url":""}}"#, escapar_json(title), escapar_json(overview), thumb);
-            }
-        }
-    }
-
-    let host_tv = ["api", "tvmaze", "com"].join(".");
-    let url_tv = format!("https://{}/singlesearch/shows?q={}", host_tv, q_enc);
-    if let Ok(out) = Command::new("curl").args(["-s", "-m", "8", &url_tv]).output() {
-        let raw = String::from_utf8_lossy(&out.stdout).to_string();
-        if let Some(title) = extraer_entre(&raw, r#""name":""#, r#"""#) {
-            let thumb = extraer_entre(&raw, r#""original":""#, r#"""#).or_else(|| extraer_entre(&raw, r#""medium":""#, r#"""#)).unwrap_or("");
-            let desc_raw = extraer_entre(&raw, r#""summary":""#, r#"""#).unwrap_or("");
-            let desc = desc_raw.replace("<p>", "").replace("</p>", "").replace("<b>", "").replace("</b>", "");
-            return format!(r#"{{"title":"{}","desc":"{}","thumb":"{}","url":""}}"#, escapar_json(title), escapar_json(&desc), thumb);
-        }
-    }
-    format!(r#"{{"title":"{}","desc":"","thumb":"","url":""}}"#, escapar_json(query))
-}
-
 fn parsear_items_youtube(raw: &str, cat: &str) -> Vec<String> {
     let mut resultados = Vec::new();
     let yt_host = ["www", "youtube", "com"].join(".");
     let mut resto = raw;
     let mut idx = 100;
-
     while let Some(pos_id) = resto.find(r#""videoId""#) {
         let sub = &resto[pos_id..];
-        let vid_id = extraer_entre(sub, r#""videoId": ""#, r#"""#)
-            .or_else(|| extraer_entre(sub, r#""videoId":""#, r#"""#))
-            .unwrap_or("");
-        let title = extraer_entre(sub, r#""title": ""#, r#"""#)
-            .or_else(|| extraer_entre(sub, r#""title":""#, r#"""#))
-            .unwrap_or("Vídeo");
-        let desc = extraer_entre(sub, r#""description": ""#, r#"""#)
-            .or_else(|| extraer_entre(sub, r#""description":""#, r#"""#))
-            .unwrap_or("");
-        let channel = extraer_entre(sub, r#""channelTitle": ""#, r#"""#)
-            .or_else(|| extraer_entre(sub, r#""channelTitle":""#, r#"""#))
-            .unwrap_or("@YouTube");
-        let thumb = extraer_entre(sub, r#""high": {"#, "}")
-            .and_then(|h| extraer_entre(h, r#""url": ""#, r#"""#).or_else(|| extraer_entre(h, r#""url":""#, r#"""#)))
-            .or_else(|| extraer_entre(sub, r#""url": ""#, r#"""#))
-            .unwrap_or("");
-
+        let vid_id = extraer_entre(sub, r#""videoId": ""#, r#"""#).or_else(|| extraer_entre(sub, r#""videoId":""#, r#"""#)).unwrap_or("");
+        let title = extraer_entre(sub, r#""title": ""#, r#"""#).or_else(|| extraer_entre(sub, r#""title":""#, r#"""#)).unwrap_or("Vídeo");
+        let desc = extraer_entre(sub, r#""description": ""#, r#"""#).or_else(|| extraer_entre(sub, r#""description":""#, r#"""#)).unwrap_or("");
+        let channel = extraer_entre(sub, r#""channelTitle": ""#, r#"""#).or_else(|| extraer_entre(sub, r#""channelTitle":""#, r#"""#)).unwrap_or("YouTube");
+        let thumb = extraer_entre(sub, r#""high": {"#, "}").and_then(|h| extraer_entre(h, r#""url": ""#, r#"""#).or_else(|| extraer_entre(h, r#""url":""#, r#"""#))).or_else(|| extraer_entre(sub, r#""url": ""#, r#"""#)).unwrap_or("");
         if !vid_id.is_empty() {
             idx += 1;
-            let url = format!("https://{}/watch?v={}", yt_host, vid_id);
-            resultados.push(format!(
-                r#"{{"id":"yt_{}","cat":"{}","channel":"@{}","playlist":"En Vivo","title":"{}","desc":"{}","url":"{}","thumb":"{}","views":12500,"likes":430}}"#,
-                idx, escapar_json(cat), escapar_json(channel), escapar_json(title), escapar_json(desc), url, thumb
-            ));
+            resultados.push(format!(r#"{{"id":"yt_{}","cat":"{}","channel":"@{}","playlist":"Tendencias","title":"{}","desc":"{}","url":"https://{}/watch?v={}","thumb":"{}","views":85200,"likes":3410}}"#, idx, escapar_json(cat), escapar_json(channel), escapar_json(title), escapar_json(desc), yt_host, vid_id, thumb));
         }
         if sub.len() > 30 { resto = &sub[30..]; } else { break; }
-        if resultados.len() >= 12 { break; }
+        if resultados.len() >= 25 { break; }
     }
     resultados
 }
 
-fn obtener_feed_vivo(cat: &str, query: &str) -> String {
+fn obtener_feed_vivo(cat: &str, query: &str, page: usize) -> String {
     init_db();
     let mut todos = Vec::new();
-
-    // 1. Cargar vídeos locales guardados en catalogo.txt
     let raw_local = fs::read_to_string("catalogo.txt").unwrap_or_default();
     for l in raw_local.lines().rev() {
         let p: Vec<&str> = l.split('|').collect();
-        if p.len() >= 10 {
-            let coincide_cat = cat == "Todo" || p[1] == cat;
-            let coincide_q = query.is_empty() || p[4].to_lowercase().contains(&query.to_lowercase());
-            if coincide_cat && coincide_q {
-                todos.push(format!(
-                    r#"{{"id":"{}","cat":"{}","channel":"{}","playlist":"{}","title":"{}","desc":"{}","url":"{}","thumb":"{}","views":{},"likes":{}}}"#,
-                    escapar_json(p[0]), escapar_json(p[1]), escapar_json(p[2]), escapar_json(p[3]),
-                    escapar_json(p[4]), escapar_json(p[5]), p[6].trim(), p[7].trim(),
-                    p[8].trim().parse::<u64>().unwrap_or(0), p[9].trim().parse::<u64>().unwrap_or(0)
-                ));
-            }
+        if p.len() >= 10 && (cat == "Todo" || p[1] == cat) && (query.is_empty() || p[4].to_lowercase().contains(&query.to_lowercase())) {
+            todos.push(format!(r#"{{"id":"{}","cat":"{}","channel":"{}","playlist":"{}","title":"{}","desc":"{}","url":"{}","thumb":"{}","views":{},"likes":{}}}"#, escapar_json(p[0]), escapar_json(p[1]), escapar_json(p[2]), escapar_json(p[3]), escapar_json(p[4]), escapar_json(p[5]), p[6].trim(), p[7].trim(), p[8].trim().parse::<u64>().unwrap_or(0), p[9].trim().parse::<u64>().unwrap_or(0)));
         }
     }
-
-    // 2. Consultar YouTube Data API v3 en tiempo real según la categoría o búsqueda
     let yt_key = env::var("YOUTUBE_API_KEY").unwrap_or_default();
     if !yt_key.trim().is_empty() {
-        let busqueda = if !query.trim().is_empty() {
-            query.trim().to_string()
-        } else {
-            match cat {
-                "Películas" => "peliculas completas en español HD".to_string(),
-                "Series" => "series completas en español capitulos".to_string(),
-                "Anime" => "anime capitulos completos sub español".to_string(),
-                "Música" => "exitos musicales 2026 video oficial".to_string(),
-                _ => "tendencias tecnologia cine anime español".to_string(),
-            }
-        };
-        let q_enc: String = busqueda.chars().map(|c| if c.is_ascii_alphanumeric() { c } else { '+' }).collect();
-        let host = ["www", "googleapis", "com"].join(".");
-        let url = format!("https://{}/youtube/v3/search?part=snippet&type=video&maxResults=12&q={}&key={}", host, q_enc, yt_key.trim());
+        let b = if !query.trim().is_empty() { query.trim().to_string() } else { match cat { "Películas" => "peliculas completas accion ciencia ficcion español".to_string(), "Series" => "series completas episodios español".to_string(), "Anime" => "anime capitulos completos español".to_string(), "Música" => "musica exitos mundiales video oficial".to_string(), _ => "tendencias cine anime musica tecnologia español".to_string() } };
+        let q_enc: String = b.chars().map(|c| if c.is_ascii_alphanumeric() { c } else { '+' }).collect();
+        let url = format!("https://{}/youtube/v3/search?part=snippet&type=video&maxResults=25&q={}&key={}", ["www", "googleapis", "com"].join("."), q_enc, yt_key.trim());
         if let Ok(out) = Command::new("curl").args(["-s", "-m", "8", &url]).output() {
-            let raw_yt = String::from_utf8_lossy(&out.stdout).to_string();
-            let cat_etiqueta = if cat == "Todo" { "Vídeos" } else { cat };
-            todos.extend(parsear_items_youtube(&raw_yt, cat_etiqueta));
+            todos.extend(parsear_items_youtube(&String::from_utf8_lossy(&out.stdout), if cat == "Todo" { "Vídeos" } else { cat }));
         }
     }
-
+    if cat == "Todo" || cat == "Anime" {
+        let host_j = ["api", "jikan", "moe"].join(".");
+        let q_enc: String = query.chars().map(|c| if c.is_ascii_alphanumeric() { c } else { '+' }).collect();
+        let url_j = if query.trim().is_empty() { format!("https://{}/v4/top/anime?page={}&limit=20", host_j, page) } else { format!("https://{}/v4/anime?q={}&page={}&limit=20", host_j, q_enc, page) };
+        if let Ok(out) = Command::new("curl").args(["-s", "-m", "8", &url_j]).output() { todos.extend(parsear_jikan_anime(&String::from_utf8_lossy(&out.stdout), 20)); }
+    }
+    if cat == "Todo" || cat == "Series" || cat == "Películas" {
+        let host_tv = ["api", "tvmaze", "com"].join(".");
+        let q_enc: String = query.chars().map(|c| if c.is_ascii_alphanumeric() { c } else { '+' }).collect();
+        let url_tv = if query.trim().is_empty() { format!("https://{}/shows?page={}", host_tv, page.saturating_sub(1)) } else { format!("https://{}/search/shows?q={}", host_tv, q_enc) };
+        if let Ok(out) = Command::new("curl").args(["-s", "-m", "8", &url_tv]).output() { todos.extend(parsear_tvmaze_series(&String::from_utf8_lossy(&out.stdout), if cat == "Películas" { "Películas" } else { "Series" }, 20)); }
+    }
     format!("[{}]", todos.join(","))
 }
 
@@ -328,7 +218,7 @@ select,input,textarea{padding:10px 12px;border-radius:10px;border:1px solid #272
         <div id="c-list"></div>
       </div>
     </div>
-    <div class="grid" id="grid"></div>
+    <div class="grid" id="grid"></div><div style="text-align:center;padding:30px"><button onclick="cargarMas()" class="btn-main" style="padding:12px 26px;font-size:14px">⬇️ Cargar más películas, series y anime</button></div>
   </main>
 </div>
 
@@ -360,12 +250,15 @@ select,input,textarea{padding:10px 12px;border-radius:10px;border:1px solid #272
 </div></div>
 <script>
 let CAT=[],filtroTipo='cat',filtroVal='Todo',actual=null;
-let timerBusq=null;
-async function cargar(catParam='Todo', qParam=''){
-  document.getElementById('grid').innerHTML='<p style="color:#a1a1aa;padding:20px">⏳ Cargando catálogo en vivo...</p>';
-  const r=await fetch('/api/feed?cat='+encodeURIComponent(catParam)+'&q='+encodeURIComponent(qParam));
-  CAT=await r.json();actualizarMenu();renderGrid();
+let timerBusq=null, paginaActual=1;
+async function cargar(catParam='Todo', qParam='', append=false){
+  if(!append){ paginaActual=1; document.getElementById('grid').innerHTML='<p style="color:#a1a1aa;padding:20px">⏳ Cargando miles de títulos en vivo...</p>'; }
+  const r=await fetch('/api/feed?cat='+encodeURIComponent(catParam)+'&q='+encodeURIComponent(qParam)+'&page='+paginaActual);
+  const nuevos=await r.json();
+  CAT = append ? CAT.concat(nuevos) : nuevos;
+  actualizarMenu();renderGrid();
 }
+function cargarMas(){ paginaActual++; cargar(filtroTipo==='cat'?filtroVal:'Todo', document.getElementById('q').value.trim(), true); }
 function actualizarMenu(){
   const chans=[...new Set(CAT.map(v=>v.channel))],plays=[...new Set(CAT.map(v=>v.playlist))];
   document.getElementById('nav-channels').innerHTML=chans.map(c=>`<button class="nav-item" onclick="setFiltro('channel','${c}',this)">📺 ${c}</button>`).join('');
@@ -533,11 +426,13 @@ pub fn iniciar_servidor_api(_ag: Agente, puerto: u16) {
             let qp = req.split("GET /api/feed?").nth(1).unwrap_or("").split_whitespace().next().unwrap_or("");
             let mut cat_v = "Todo".to_string();
             let mut q_v = String::new();
+            let mut page_v: usize = 1;
             for kv in qp.split('&') {
                 if let Some(v) = kv.strip_prefix("cat=") { cat_v = v.replace("%20", " ").replace("%C3%AD", "í").replace("%C3%BA", "ú"); }
                 if let Some(v) = kv.strip_prefix("q=") { q_v = v.replace("%20", " ").replace('+', " "); }
+                if let Some(v) = kv.strip_prefix("page=") { page_v = v.parse().unwrap_or(1); }
             }
-            let j = obtener_feed_vivo(&cat_v, &q_v);
+            let j = obtener_feed_vivo(&cat_v, &q_v, page_v);
             let _ = s.write_all(format!("HTTP/1.1 200 OK\r\nContent-Type: application/json; charset=utf-8\r\nContent-Length: {}\r\n\r\n{}", j.len(), j).as_bytes());
             continue;
         }
