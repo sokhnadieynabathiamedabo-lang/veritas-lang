@@ -28,7 +28,7 @@ fn main() {
             process::exit(1);
         });
         jarvis::iniciar_demonio_autonomo();
-        server::iniciar_servidor_api(ag, puerto);
+        jarvis::iniciar_demonio_autonomo(); server::iniciar_servidor_api(ag, puerto);
         return;
     }
 
@@ -64,7 +64,7 @@ fn main() {
             process::exit(1);
         });
         jarvis::iniciar_demonio_autonomo();
-        server::iniciar_servidor_api(ag, puerto);
+        jarvis::iniciar_demonio_autonomo(); server::iniciar_servidor_api(ag, puerto);
         return;
     }
 
