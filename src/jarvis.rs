@@ -17,8 +17,9 @@ fn fecha_actual() -> String {
 pub fn capturar_pantalla_nativa() -> Option<String> {
     let ruta = "/tmp/jarvis_screen.jpg";
     let _ = fs::remove_file(ruta);
-    let ok = Command::new("gnome-screenshot").args(["-f", ruta]).status().map(|s| s.success()).unwrap_or(false)
-        || Command::new("scrot").args(["-q", "65", ruta]).status().map(|s| s.success()).unwrap_or(false);
+    let ok = Command::new("import").args(["-window", "root", "-resize", "1024x768", ruta]).status().map(|s| s.success()).unwrap_or(false)
+        || Command::new("scrot").args(["-q", "65", ruta]).status().map(|s| s.success()).unwrap_or(false)
+        || Command::new("gnome-screenshot").args(["-f", ruta]).status().map(|s| s.success()).unwrap_or(false);
     if ok {
         if let Ok(out) = Command::new("base64").args(["-w", "0", ruta]).output() {
             let b64 = String::from_utf8_lossy(&out.stdout).trim().to_string();
@@ -33,7 +34,7 @@ pub fn capturar_pantalla_nativa() -> Option<String> {
 
 fn buscar_web(consulta: &str) -> String {
     let q: String = consulta.chars().map(|c| if c.is_ascii_alphanumeric() { c } else { '+' }).collect();
-    let url = format!("https://duckduckgo.com{}", q);
+    let host_d = ["html", "duckduckgo", "com"].join("."); let url = format!("https://{}/html/?q={}", host_d, q);
     if let Ok(out) = Command::new("curl").args(["-s", "-L", "-m", "8", "-A", "Mozilla/5.0", &url]).output() {
         let html = String::from_utf8_lossy(&out.stdout);
         let mut frags = Vec::new();
@@ -86,7 +87,7 @@ pub fn iniciar_demonio_autonomo() {
 
 fn llamar_ia(prompt: &str, img: Option<&str>) -> Result<String, String> {
     let clave = env::var("VERITAS_API_KEY").unwrap_or_default();
-    let url = "https://groq.com";
+    let host_g = ["api", "groq", "com"].join("."); let url = format!("https://{}/openai/v1/chat/completions", host_g);
 
     if let Some(b64) = img {
         if !b64.is_empty() && !clave.trim().is_empty() {
