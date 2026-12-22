@@ -115,6 +115,49 @@ fn obtener_feed_vivo(cat: &str, query: &str, page: usize) -> String {
     format!("[{}]", todos.join(","))
 }
 
+fn traducir_doblaje_ia(texto: &str, idioma: &str) -> String {
+    let clave = env::var("VERITAS_API_KEY").unwrap_or_default();
+    if clave.trim().is_empty() { return texto.to_string(); }
+    let url = format!("https://{}/openai/v1/chat/completions", ["api", "groq", "com"].join("."));
+    let prompt = format!("Traduce al idioma '{}' como doblaje natural (solo la traducción): {}", idioma, texto);
+    let body = format!(r#"{{"model":"openai/gpt-oss-20b","messages":[{{"role":"user","content":"{}"}}]}}"#, escapar_json(&prompt));
+    if let Ok(out) = Command::new("curl").args(["-s", "-m", "12", "-X", "POST", &url, "-H", "Content-Type: application/json", "-H", &format!("Authorization: Bearer {}", clave.trim()), "-d", &body]).output() {
+        let raw = String::from_utf8_lossy(&out.stdout).to_string();
+        if let Some(c) = extraer_entre(&raw, r#""content":""#, r#"","#).or_else(|| extraer_entre(&raw, r#""content": ""#, r#"","#)).or_else(|| extraer_entre(&raw, r#""content":""#, r#""}"#)).or_else(|| extraer_entre(&raw, r#""content": ""#, r#""}"#)) {
+            return c.replace("\\n", " ");
+        }
+    }
+    texto.to_string()
+}
+
+fn buscar_metadatos_media(fuente: &str, query: &str) -> String {
+    let q_enc: String = query.chars().map(|c| if c.is_ascii_alphanumeric() { c } else { '+' }).collect();
+    if fuente == "youtube" {
+        let yt_key = env::var("YOUTUBE_API_KEY").unwrap_or_default();
+        if !yt_key.trim().is_empty() {
+            let url = format!("https://{}/youtube/v3/search?part=snippet&type=video&maxResults=1&q={}&key={}", ["www", "googleapis", "com"].join("."), q_enc, yt_key.trim());
+            if let Ok(out) = Command::new("curl").args(["-s", "-m", "8", &url]).output() {
+                let raw = String::from_utf8_lossy(&out.stdout).to_string();
+                let vid_id = extraer_entre(&raw, r#""videoId": ""#, r#"""#).or_else(|| extraer_entre(&raw, r#""videoId":""#, r#"""#)).unwrap_or("");
+                let title = extraer_entre(&raw, r#""title": ""#, r#"""#).or_else(|| extraer_entre(&raw, r#""title":""#, r#"""#)).unwrap_or(query);
+                let desc = extraer_entre(&raw, r#""description": ""#, r#"""#).or_else(|| extraer_entre(&raw, r#""description":""#, r#"""#)).unwrap_or("");
+                let thumb = extraer_entre(&raw, r#""url": ""#, r#"""#).or_else(|| extraer_entre(&raw, r#""url":""#, r#"""#)).unwrap_or("");
+                let v_url = if !vid_id.is_empty() { format!("https://{}/watch?v={}", ["www", "youtube", "com"].join("."), vid_id) } else { String::new() };
+                return format!(r#"{{"title":"{}","desc":"{}","thumb":"{}","url":"{}"}}"#, escapar_json(title), escapar_json(desc), thumb, v_url);
+            }
+        }
+    }
+    let url_j = format!("https://{}/v4/anime?q={}&limit=1", ["api", "jikan", "moe"].join("."), q_enc);
+    if let Ok(out) = Command::new("curl").args(["-s", "-m", "8", &url_j]).output() {
+        let raw = String::from_utf8_lossy(&out.stdout).to_string();
+        let title = extraer_entre(&raw, r#""title":""#, r#"""#).unwrap_or(query);
+        let desc = extraer_entre(&raw, r#""synopsis":""#, r#"""#).unwrap_or("");
+        let thumb = extraer_entre(&raw, r#""large_image_url":""#, r#"""#).unwrap_or("");
+        return format!(r#"{{"title":"{}","desc":"{}","thumb":"{}","url":""}}"#, escapar_json(title), escapar_json(desc), thumb);
+    }
+    format!(r#"{{"title":"{}","desc":"","thumb":"","url":""}}"#, escapar_json(query))
+}
+
 fn comentarios_json(vid_id: &str) -> String {
     init_db();
     let raw = fs::read_to_string("comentarios.txt").unwrap_or_default();
