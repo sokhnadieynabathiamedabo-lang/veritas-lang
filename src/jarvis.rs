@@ -92,7 +92,7 @@ fn llamar_ia(prompt: &str, img: Option<&str>) -> Result<String, String> {
     if let Some(b64) = img {
         if !b64.is_empty() && !clave.trim().is_empty() {
             let body = format!(r#"{{"model":"meta-llama/llama-4-scout-17b-16e-instruct","messages":[{{"role":"user","content":[{{"type":"text","text":"{}"}},{{"type":"image_url","image_url":{{"url":"{}"}}}}]}}]}}"#, escapar_json(prompt), b64);
-            if let Ok(out) = Command::new("curl").args(["-s", "-m", "25", "-X", "POST", url, "-H", "Content-Type: application/json", "-H", &format!("Authorization: Bearer {}", clave.trim()), "-d", &body]).output() {
+            if let Ok(out) = Command::new("curl").args(["-s", "-m", "25", "-X", "POST", &url, "-H", "Content-Type: application/json", "-H", &format!("Authorization: Bearer {}", clave.trim()), "-d", &body]).output() {
                 let raw = String::from_utf8_lossy(&out.stdout).to_string();
                 if let Some(c) = extraer_entre(&raw, r#""content":""#, r#"","#).or_else(|| extraer_entre(&raw, r#""content": ""#, r#"","#)).or_else(|| extraer_entre(&raw, r#""content":""#, r#""}"#)).or_else(|| extraer_entre(&raw, r#""content": ""#, r#""}"#)) {
                     return Ok(c.replace("\\n", "\n"));
@@ -104,7 +104,7 @@ fn llamar_ia(prompt: &str, img: Option<&str>) -> Result<String, String> {
     if !clave.trim().is_empty() {
         for m in ["openai/gpt-oss-120b", "openai/gpt-oss-20b"] {
             let body = format!(r#"{{"model":"{}","messages":[{{"role":"user","content":"{}"}}]}}"#, m, escapar_json(prompt));
-            if let Ok(out) = Command::new("curl").args(["-s", "-m", "20", "-X", "POST", url, "-H", "Content-Type: application/json", "-H", &format!("Authorization: Bearer {}", clave.trim()), "-d", &body]).output() {
+            if let Ok(out) = Command::new("curl").args(["-s", "-m", "20", "-X", "POST", &url, "-H", "Content-Type: application/json", "-H", &format!("Authorization: Bearer {}", clave.trim()), "-d", &body]).output() {
                 let raw = String::from_utf8_lossy(&out.stdout).to_string();
                 if let Some(c) = extraer_entre(&raw, r#""content":""#, r#"","#).or_else(|| extraer_entre(&raw, r#""content": ""#, r#"","#)).or_else(|| extraer_entre(&raw, r#""content":""#, r#""}"#)).or_else(|| extraer_entre(&raw, r#""content": ""#, r#""}"#)) {
                     return Ok(c.replace("\\n", "\n"));
