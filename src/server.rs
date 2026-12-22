@@ -1,5 +1,7 @@
 use crate::billing::{crear_nueva_licencia, listar_licencias, verificar_y_consumir_cuota};
-use crate::parser::{extraer_entre, Agente};
+use crate::parser::{compilar_veritas, extraer_entre, Agente};
+use std::collections::HashMap;
+use std::fs;
 use crate::policy::aplicar_politicas;
 use crate::tools::{consultar_ia_real, escapar_json};
 use std::env;
@@ -96,9 +98,10 @@ pre{background:#020617;padding:15px;border-radius:8px;color:#38bdf8;overflow-x:a
   <button onclick="cargar()">Ver Licencias</button>
 </div>
 <div class="card">
-  <h3>➕ Crear Nueva Licencia de Cliente</h3>
+  <h3>➕ Crear Nueva Licencia Multi-Agente</h3>
   <input id="emp" placeholder="Nombre Empresa (ej. Clinica Dental)">
   <select id="plan"><option value="Pro">Plan Pro (10.000)</option><option value="Enterprise">Enterprise (100.000)</option><option value="Starter">Starter (100)</option></select>
+  <input id="vrt" value="examples/comercial_rag.vrt" placeholder="Ruta archivo .vrt" style="width:200px">
   <button onclick="crear()">Generar API Key</button>
   <p id="nueva" style="color:#34d399;font-weight:bold"></p>
 </div>
@@ -111,9 +114,9 @@ async function cargar(){
   document.getElementById('lista').innerText=t;
 }
 async function crear(){
-  const p=document.getElementById('pass').value, emp=document.getElementById('emp').value, plan=document.getElementById('plan').value;
+  const p=document.getElementById('pass').value, emp=document.getElementById('emp').value, plan=document.getElementById('plan').value, vrt=document.getElementById('vrt').value;
   if(!emp)return alert('Escribe el nombre de la empresa');
-  const r=await fetch('/api/admin/create',{method:'POST',body:p+"|"+emp+"|"+plan});
+  const r=await fetch('/api/admin/create',{method:'POST',body:p+"|"+emp+"|"+plan+"|"+vrt});
   const t=await r.text();
   document.getElementById('nueva').innerText=t;
   cargar();
@@ -155,7 +158,7 @@ pub fn iniciar_servidor_api(agente: Agente, puerto: u16) {
     println!("🔐 Panel Admin:   http://localhost:{}/admin (Clave: {})", puerto, admin_pass);
     println!("📡 API REST:      http://localhost:{}/v1/chat\n", puerto);
 
-    let historial = Arc::new(Mutex::new(Vec::new()));
+    let historiales: Arc<Mutex<HashMap<String, Vec<String>>>> = Arc::new(Mutex::new(HashMap::new()));
 
     for mut stream in listener.incoming().flatten() {
         let mut buf = [0; 16384];
@@ -191,7 +194,7 @@ pub fn iniciar_servidor_api(agente: Agente, puerto: u16) {
             if req.starts_with("POST /api/register") {
                 let p: Vec<&str> = body.split('|').collect();
                 let resp_txt = if p.len() == 2 && !p[0].trim().is_empty() {
-                    let k = crear_nueva_licencia(p[0].trim(), "Starter", 100);
+                    let k = crear_nueva_licencia(p[0].trim(), "Starter", 100, "examples/comercial_rag.vrt");
                     format!("✅ ¡Cuenta creada para {}!\nTu API Key: {}\n\nPega esto en tu web:\n<script src=\"https://dabo-vision.net\" data-key=\"{}\"></script>", p[0].trim(), k, k)
                 } else {
                     "❌ Introduce un nombre válido".to_string()
@@ -210,10 +213,11 @@ pub fn iniciar_servidor_api(agente: Agente, puerto: u16) {
 
             if req.starts_with("POST /api/admin/create") {
                 let p: Vec<&str> = body.split('|').collect();
-                let resp_txt = if p.len() == 3 && p[0] == admin_pass {
+                let resp_txt = if p.len() >= 3 && p[0] == admin_pass {
                     let lim = match p[2] { "Enterprise" => 100000, "Pro" => 10000, _ => 100 };
-                    let k = crear_nueva_licencia(p[1], p[2], lim);
-                    format!("✅ Nueva API Key creada para {}: {}", p[1], k)
+                    let ruta_vrt = if p.len() >= 4 { p[3] } else { "examples/comercial_rag.vrt" };
+                    let k = crear_nueva_licencia(p[1], p[2], lim, ruta_vrt);
+                    format!("✅ API Key para {} (Agente: {}): {}", p[1], ruta_vrt, k)
                 } else {
                     "❌ Contraseña incorrecta".to_string()
                 };
@@ -226,8 +230,8 @@ pub fn iniciar_servidor_api(agente: Agente, puerto: u16) {
                 .or_else(|| extraer_entre(&req, "authorization: Bearer ", "\r\n"))
                 .unwrap_or("vrt_demo_gratis");
 
-            let info_cliente = match verificar_y_consumir_cuota(cliente_key) {
-                Ok(info) => info,
+            let (info_cliente, archivo_vrt) = match verificar_y_consumir_cuota(cliente_key, "examples/comercial_rag.vrt") {
+                Ok(datos) => datos,
                 Err(msg_pago) => {
                     let err_json = format!(r#"{{"status":"payment_required","reason":"{}"}}"#, escapar_json(&msg_pago));
                     let r = format!("HTTP/1.1 402 Payment Required\r\nContent-Type: application/json\r\nAccess-Control-Allow-Origin: *\r\nContent-Length: {}\r\n\r\n{}", err_json.len(), err_json);
@@ -236,15 +240,22 @@ pub fn iniciar_servidor_api(agente: Agente, puerto: u16) {
                 }
             };
 
-            let mut h = historial.lock().unwrap();
-            let json = match consultar_ia_real(&agente, &h, body, "") {
-                Ok(resp) => match aplicar_politicas(&agente, &resp) {
+            let agente_activo = match fs::read_to_string(&archivo_vrt) {
+                Ok(cod) => compilar_veritas(&cod).unwrap_or_else(|_| agente.clone()),
+                Err(_) => agente.clone(),
+            };
+
+            let mut map_h = historiales.lock().unwrap();
+            let h = map_h.entry(cliente_key.to_string()).or_insert_with(Vec::new);
+
+            let json = match consultar_ia_real(&agente_activo, h, body, "") {
+                Ok(resp) => match aplicar_politicas(&agente_activo, &resp) {
                     Ok(segura) => {
-                        if agente.memoria_activa {
+                        if agente_activo.memoria_activa {
                             h.push(format!("Usuario: {} | Agente: {}", body, segura));
                         }
-                        println!("✅ [200 OK] {}", info_cliente);
-                        format!(r#"{{"status":"ok","agent":"{}","response":"{}"}}"#, agente.nombre, escapar_json(&segura))
+                        println!("✅ [200 OK] {} -> Agente: {}", info_cliente, agente_activo.nombre);
+                        format!(r#"{{"status":"ok","agent":"{}","response":"{}"}}"#, agente_activo.nombre, escapar_json(&segura))
                     }
                     Err((razon, _)) => format!(r#"{{"status":"blocked","reason":"{}"}}"#, escapar_json(&razon)),
                 },
