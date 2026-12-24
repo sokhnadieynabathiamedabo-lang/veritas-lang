@@ -143,89 +143,245 @@ fn traducir_doblaje_ia(texto: &str, idioma: &str) -> String {
 
 const HTML_STREAM: &str = r#"<!DOCTYPE html>
 <html lang="es"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>DABO STREAM • Cine, Series y Anime en Streaming</title>
+<title>DABO STREAM • Gold Cinema Edition</title>
 __ADS_HEAD__
 <style>
-*{box-sizing:border-box}body{font-family:'Helvetica Neue',system-ui,sans-serif;background:#070709;color:#fff;margin:0;overflow-x:hidden}
-header{position:fixed;top:0;left:0;right:0;z-index:50;background:linear-gradient(to bottom,rgba(7,7,9,0.96),rgba(7,7,9,0.75));backdrop-filter:blur(10px);border-bottom:1px solid rgba(255,255,255,0.06)}
+*{box-sizing:border-box}
+body{font-family:'Helvetica Neue',system-ui,sans-serif;background:#050507;color:#f8fafc;margin:0;overflow-x:hidden}
+header{position:fixed;top:0;left:0;right:0;z-index:50;background:linear-gradient(to bottom,rgba(5,5,7,0.98),rgba(5,5,7,0.82));backdrop-filter:blur(12px);border-bottom:1px solid rgba(212,175,55,0.22)}
 .top-bar{padding:14px 4%;display:flex;justify-content:space-between;align-items:center;gap:12px}
-.brand{font-size:25px;font-weight:900;color:#e50914;letter-spacing:2px;cursor:pointer}
-.search-box{display:flex;gap:8px;align-items:center}
-.search-box input{background:rgba(255,255,255,0.08);border:1px solid rgba(255,255,255,0.15);color:#fff;padding:8px 14px;border-radius:20px;font-size:13px;width:240px;outline:none}
-.btn-red{background:#e50914;color:#fff;border:none;padding:8px 16px;border-radius:20px;font-weight:bold;cursor:pointer;font-size:13px}
-.genre-bar{display:flex;gap:8px;padding:8px 4% 12px;overflow-x:auto}
+.brand{font-size:25px;font-weight:900;background:linear-gradient(135deg,#fde047,#d4af37,#b45309);-webkit-background-clip:text;-webkit-text-fill-color:transparent;letter-spacing:2.5px;cursor:pointer;text-shadow:0 0 25px rgba(212,175,55,0.3)}
+.search-box{display:flex;gap:10px;align-items:center}
+.search-box input{background:rgba(255,255,255,0.06);border:1px solid rgba(212,175,55,0.3);color:#fff;padding:9px 16px;border-radius:22px;font-size:13px;width:240px;outline:none;transition:border 0.2s}
+.search-box input:focus{border-color:#fde047;box-shadow:0 0 12px rgba(212,175,55,0.25)}
+.btn-gold{background:linear-gradient(135deg,#f59e0b,#d4af37,#b45309);color:#050507;border:none;padding:9px 18px;border-radius:22px;font-weight:900;cursor:pointer;font-size:13px;box-shadow:0 4px 15px rgba(212,175,55,0.3);transition:transform 0.2s}
+.btn-gold:hover{transform:scale(1.04);filter:brightness(1.1)}
+.genre-bar{display:flex;gap:8px;padding:6px 4% 12px;overflow-x:auto}
 .genre-bar::-webkit-scrollbar{height:0}
-.pill{background:rgba(255,255,255,0.08);color:#d4d4d8;border:1px solid rgba(255,255,255,0.1);padding:6px 14px;border-radius:20px;font-size:12px;font-weight:700;cursor:pointer;white-space:nowrap;transition:all 0.2s}
-.pill:hover,.pill.active{background:#e50914;color:#fff;border-color:#e50914}
-.hero{position:relative;height:74vh;min-height:480px;display:flex;align-items:flex-end;padding:0 4% 55px;background-size:cover;background-position:center;margin-top:95px}
-.hero::after{content:'';position:absolute;inset:0;background:linear-gradient(to top,#070709 8%,rgba(7,7,9,0.3) 55%,rgba(7,7,9,0.85) 100%)}
-.hero-content{position:relative;z-index:2;max-width:640px}
-.hero-badge{display:inline-block;background:#e50914;color:#fff;font-size:11px;font-weight:900;padding:3px 10px;border-radius:4px;letter-spacing:1px;margin-bottom:10px;text-transform:uppercase}
-.hero-title{font-size:42px;font-weight:900;margin:0 0 10px;line-height:1.1;text-shadow:0 4px 20px rgba(0,0,0,0.9)}
-.hero-meta{color:#46d369;font-weight:800;font-size:14px;margin-bottom:12px}
-.hero-desc{color:#e4e4e7;font-size:15px;line-height:1.5;margin-bottom:22px;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.pill{background:rgba(255,255,255,0.05);color:#d4d4d8;border:1px solid rgba(212,175,55,0.18);padding:6px 14px;border-radius:20px;font-size:12px;font-weight:700;cursor:pointer;white-space:nowrap;transition:all 0.2s}
+.pill:hover,.pill.active{background:linear-gradient(135deg,#d4af37,#b45309);color:#050507;border-color:#fde047;font-weight:900}
+.hero{position:relative;height:75vh;min-height:480px;display:flex;align-items:flex-end;padding:0 4% 55px;background-size:cover;background-position:center;margin-top:96px}
+.hero::after{content:'';position:absolute;inset:0;background:linear-gradient(to top,#050507 8%,rgba(5,5,7,0.3) 55%,rgba(5,5,7,0.85) 100%)}
+.hero-content{position:relative;z-index:2;max-width:650px}
+.hero-badge{display:inline-block;background:linear-gradient(135deg,#fde047,#d4af37);color:#050507;font-size:11px;font-weight:900;padding:4px 12px;border-radius:4px;letter-spacing:1.5px;margin-bottom:10px}
+.hero-title{font-size:44px;font-weight:900;margin:0 0 10px;line-height:1.08;text-shadow:0 4px 24px rgba(0,0,0,0.95)}
+.hero-meta{color:#fde047;font-weight:800;font-size:14px;margin-bottom:12px}
+.hero-desc{color:#e2e8f0;font-size:15px;line-height:1.5;margin-bottom:22px;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
 .hero-btns{display:flex;gap:12px}
-.btn-play{background:#fff;color:#000;border:none;padding:12px 28px;border-radius:6px;font-size:15px;font-weight:800;cursor:pointer}.btn-play:hover{background:#e5e5e5}
-.btn-sec{background:rgba(109,109,110,0.65);color:#fff;border:none;padding:12px 22px;border-radius:6px;font-size:14px;font-weight:700;cursor:pointer}
-.section{padding:8px 4% 24px}
-.row-title{font-size:18px;font-weight:800;margin:0 0 12px;color:#f4f4f5;display:flex;align-items:center;gap:8px}
-.row{display:flex;gap:14px;overflow-x:auto;padding-bottom:10px}
-.row::-webkit-scrollbar{height:5px}.row::-webkit-scrollbar-thumb{background:#27272a;border-radius:4px}
-.poster{flex:0 0 185px;border-radius:10px;overflow:hidden;background:#121216;cursor:pointer;transition:transform 0.25s,box-shadow 0.25s;border:1px solid rgba(255,255,255,0.06)}
-.poster:hover{transform:scale(1.07);z-index:10;box-shadow:0 12px 28px rgba(0,0,0,0.9);border-color:#e50914}
-.poster img{width:100%;height:260px;object-fit:cover;display:block}
-.p-info{padding:10px}.p-title{font-size:13px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.p-sub{font-size:11px;color:#a1a1aa;margin-top:4px}
-.cinema-modal{display:none;position:fixed;inset:0;background:rgba(0,0,0,0.94);z-index:100;overflow-y:auto;padding:20px}
-.cinema-box{max-width:1060px;margin:0 auto;background:#111115;border-radius:14px;overflow:hidden;border:1px solid #27272a}
+.btn-play{background:linear-gradient(135deg,#fde047,#d4af37);color:#050507;border:none;padding:13px 30px;border-radius:8px;font-size:15px;font-weight:900;cursor:pointer;box-shadow:0 6px 20px rgba(212,175,55,0.4)}
+.btn-sec{background:rgba(20,20,26,0.8);color:#fde047;border:1px solid rgba(212,175,55,0.4);padding:12px 22px;border-radius:8px;font-size:14px;font-weight:700;cursor:pointer}
+.hubs{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:14px;padding:10px 4% 26px}
+.hub-card{background:linear-gradient(145deg,#121218,#09090d);border:1px solid rgba(212,175,55,0.28);border-radius:12px;padding:18px 12px;text-align:center;font-weight:900;font-size:14px;letter-spacing:1px;color:#fde047;cursor:pointer;transition:all 0.25s;box-shadow:0 6px 18px rgba(0,0,0,0.6)}
+.hub-card:hover{transform:translateY(-4px) scale(1.03);border-color:#fde047;box-shadow:0 10px 25px rgba(212,175,55,0.28);background:linear-gradient(145deg,#1c1912,#0c0b08)}
+.section{padding:8px 4% 26px}
+.row-title{font-size:19px;font-weight:800;margin:0 0 14px;color:#fde047;letter-spacing:0.5px}
+.row{display:flex;gap:15px;overflow-x:auto;padding-bottom:12px}
+.row::-webkit-scrollbar{height:5px}.row::-webkit-scrollbar-thumb{background:#d4af37;border-radius:4px}
+.poster{flex:0 0 190px;border-radius:12px;overflow:hidden;background:#0e0e13;cursor:pointer;transition:all 0.25s;border:1px solid rgba(212,175,55,0.15)}
+.poster:hover{transform:scale(1.07);z-index:10;box-shadow:0 14px 30px rgba(212,175,55,0.25);border-color:#fde047}
+.poster img{width:100%;height:268px;object-fit:cover;display:block}
+.p-info{padding:10px}.p-title{font-size:13px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.p-sub{font-size:11px;color:#d4af37;margin-top:4px;font-weight:600}
+.cinema-modal{display:none;position:fixed;inset:0;background:rgba(0,0,0,0.95);z-index:100;overflow-y:auto;padding:20px}
+.cinema-box{max-width:1060px;margin:0 auto;background:#0c0c10;border-radius:14px;overflow:hidden;border:1px solid rgba(212,175,55,0.35)}
 .video-stage{width:100%;aspect-ratio:16/9;background:#000}video,iframe{width:100%;height:100%;border:none}
-.cinema-details{padding:22px}
-.ep-grid{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}
-.ep-pill{background:#1c1c24;color:#fff;border:1px solid #333;padding:7px 14px;border-radius:6px;cursor:pointer;font-size:12px;font-weight:bold}.ep-pill.active{background:#e50914;border-color:#e50914}
-select,input{background:#18181f;border:1px solid #333;color:#fff;padding:9px 12px;border-radius:6px;font-size:13px}
-#up-modal{display:none;position:fixed;inset:0;background:rgba(0,0,0,0.88);justify-content:center;align-items:center;z-index:120}
-.up-card{background:#141418;padding:24px;border-radius:14px;width:92%;max-width:450px;border:1px solid #333}.up-card input,.up-card select{width:100%;margin-bottom:10px}
+.cinema-details{padding:22px}.ep-grid{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}
+.ep-pill{background:#16161d;color:#fff;border:1px solid rgba(212,175,55,0.3);padding:7px 14px;border-radius:6px;cursor:pointer;font-size:12px;font-weight:bold}.ep-pill.active{background:#d4af37;border-color:#fde047;color:#050507}
+select,input{background:#121218;border:1px solid rgba(212,175,55,0.3);color:#fff;padding:9px 12px;border-radius:8px;font-size:13px}
+#up-modal{display:none;position:fixed;inset:0;background:rgba(0,0,0,0.9);justify-content:center;align-items:center;z-index:120}
+.up-card{background:#0e0e13;padding:24px;border-radius:14px;width:92%;max-width:450px;border:1px solid #d4af37}.up-card input,.up-card select{width:100%;margin-bottom:10px}
 </style></head><body>
 <header>
   <div class="top-bar">
     <div class="brand" onclick="seleccionarCat('Nuevos',null)">DABO STREAM</div>
     <div class="search-box">
-      <input id="q" placeholder="Buscar películas, series, anime, clásicos..." oninput="buscar()">
-      <button class="btn-red" onclick="document.getElementById('up-modal').style.display='flex'">+ Subir</button>
+      <input id="q" placeholder="Buscar peliculas, series, anime, clasicos..." oninput="buscar()">
+      <button class="btn-gold" onclick="document.getElementById('up-modal').style.display='flex'">+ Subir</button>
     </div>
   </div>
   <div class="genre-bar">
-    <button class="pill active" onclick="seleccionarCat('Nuevos',this)">🆕 Nuevos</button>
-    <button class="pill" onclick="seleccionarCat('Películas',this)">🎬 Películas</button>
-    <button class="pill" onclick="seleccionarCat('Anime',this)">⛩️ Anime</button>
-    <button class="pill" onclick="seleccionarCat('Series',this)">📺 Series</button>
-    <button class="pill" onclick="seleccionarCat('Cines',this)">🍿 Cines</button>
-    <button class="pill" onclick="seleccionarCat('Acción',this)">💥 Acción</button>
-    <button class="pill" onclick="seleccionarCat('Romance',this)">❤️ Romance</button>
-    <button class="pill" onclick="seleccionarCat('Ciencia Ficción',this)">🚀 Ciencia Ficción</button>
-    <button class="pill" onclick="seleccionarCat('Fantasía',this)">🐉 Fantasía</button>
-    <button class="pill" onclick="seleccionarCat('Comedia',this)">😂 Comedia</button>
-    <button class="pill" onclick="seleccionarCat('Terror',this)">👻 Terror</button>
-    <button class="pill" onclick="seleccionarCat('Antiguas',this)">🎞️ Antiguas</button>
-    <button class="pill" onclick="verMiLista(this)">⭐ Mi Lista</button>
+    <button class="pill active" onclick="seleccionarCat('Nuevos',this)">Nuevos</button>
+    <button class="pill" onclick="seleccionarCat('Películas',this)">Peliculas</button>
+    <button class="pill" onclick="seleccionarCat('Anime',this)">Anime</button>
+    <button class="pill" onclick="seleccionarCat('Series',this)">Series</button>
+    <button class="pill" onclick="seleccionarCat('Cines',this)">Cines</button>
+    <button class="pill" onclick="seleccionarCat('Acción',this)">Accion</button>
+    <button class="pill" onclick="seleccionarCat('Romance',this)">Romance</button>
+    <button class="pill" onclick="seleccionarCat('Ciencia Ficción',this)">Ciencia Ficcion</button>
+    <button class="pill" onclick="seleccionarCat('Fantasía',this)">Fantasia</button>
+    <button class="pill" onclick="seleccionarCat('Comedia',this)">Comedia</button>
+    <button class="pill" onclick="seleccionarCat('Terror',this)">Terror</button>
+    <button class="pill" onclick="seleccionarCat('Antiguas',this)">Antiguas</button>
+    <button class="pill" onclick="verMiLista(this)">Mi Lista</button>
   </div>
 </header>
 
 <div class="hero" id="hero">
   <div class="hero-content">
-    <div class="hero-badge" id="h-badge">ESTRENO DESTACADO</div>
+    <div class="hero-badge" id="h-badge">ESTRENO EXCLUSIVO</div>
     <h1 class="hero-title" id="h-title">Cargando cartelera...</h1>
-    <div class="hero-meta" id="h-meta">★ 9.2 • 2026 • Full HD</div>
+    <div class="hero-meta" id="h-meta">9.4 • 2026 • Ultra HD</div>
     <p class="hero-desc" id="h-desc"></p>
     <div class="hero-btns">
-      <button class="btn-play" id="h-play">▶ Reproducir Ahora</button>
-      <button class="btn-sec" id="h-list">+ Añadir a Mi Lista</button>
+      <button class="btn-play" id="h-play">Reproducir Ahora</button>
+      <button class="btn-sec" id="h-list">+ Mi Lista</button>
     </div>
   </div>
 </div>
 
-<div style="padding:10px 4%;text-align:center">__ADS_SLOT__</div>
+<div class="hubs">
+  <div class="hub-card" onclick="seleccionarCat('Cines',null)">CINES</div>
+  <div class="hub-card" onclick="seleccionarCat('Anime',null)">ANIME</div>
+  <div class="hub-card" onclick="seleccionarCat('Series',null)">SERIES</div>
+  <div class="hub-card" onclick="seleccionarCat('Acción',null)">ACCION</div>
+  <div class="hub-card" onclick="seleccionarCat('Ciencia Ficción',null)">SCI-FI</div>
+  <div class="hub-card" onclick="seleccionarCat('Fantasía',null)">FANTASIA</div>
+  <div class="hub-card" onclick="seleccionarCat('Antiguas',null)">CLASICOS</div>
+</div>
+
+<div style="padding:6px 4%;text-align:center">__ADS_SLOT__</div>
 <div id="rows-container"></div>
-<div style="text-align:center;padding:30px"><button onclick="cargarMas()" class="btn-sec">⬇️ Cargar más títulos de este catálogo</button></div>
+<div style="text-align:center;padding:30px"><button onclick="cargarMas()" class="btn-sec">Explorar mas catalogo dorado</button></div>
+<div class="cinema-modal" id="c-modal">
+  <div class="cinema-box">
+    <div style="padding:12px 18px;background:#050507;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;border-bottom:1px solid rgba(212,175,55,0.2)">
+      <button onclick="cerrarCine()" class="btn-sec" style="padding:8px 16px">Volver al catalogo</button>
+      <div style="display:flex;gap:8px;align-items:center">
+        <select id="dub-lang"><option value="Español">Audio IA: Espanol</option><option value="Inglés">Ingles</option><option value="Japonés">Japones</option><option value="Francés">Frances</option><option value="Árabe">Arabe</option></select>
+        <button onclick="doblarIA()" class="btn-gold" style="border-radius:8px">Doblar Audio</button>
+      </div>
+    </div>
+    <div class="video-stage" id="stage"></div>
+    <div class="cinema-details">
+      <h2 id="m-title" style="margin:0 0 6px;font-size:24px;color:#fde047"></h2>
+      <div id="m-meta" style="color:#d4af37;font-size:13px;font-weight:bold;margin-bottom:10px"></div>
+      <div id="dub-out" style="display:none;background:#16161d;border-left:4px solid #d4af37;padding:10px;margin-bottom:12px;font-size:13px"></div>
+      <p id="m-desc" style="color:#e2e8f0;font-size:14px;line-height:1.5"></p>
+      <div id="series-panel" style="display:none;border-top:1px solid rgba(212,175,55,0.2);padding-top:14px;margin-top:14px">
+        <select id="temp-sel" onchange="pintarEpisodios()"><option value="1">Temporada 1</option><option value="2">Temporada 2</option><option value="3">Temporada 3</option></select>
+        <div class="ep-grid" id="ep-grid"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div id="up-modal"><div class="up-card">
+  <h3 style="margin-top:0;color:#fde047">+ Publicar en DABO STREAM</h3>
+  <input id="u-pass" type="password" placeholder="Contrasena (dabo2026)">
+  <select id="u-cat">
+    <option value="Películas">Peliculas</option><option value="Anime">Anime</option><option value="Series">Series</option><option value="Cines">Cines</option>
+    <option value="Acción">Accion</option><option value="Romance">Romance</option><option value="Ciencia Ficción">Ciencia Ficcion</option><option value="Fantasía">Fantasia</option>
+    <option value="Comedia">Comedia</option><option value="Terror">Terror</option><option value="Antiguas">Antiguas</option>
+  </select>
+  <input id="u-title" placeholder="Titulo oficial">
+  <input id="u-year" placeholder="Ano (ej. 2026)" value="2026">
+  <input id="u-file" type="file" accept="video/*">
+  <input id="u-url" placeholder="O enlace directo (.mp4 / Archive.org)">
+  <input id="u-thumb" placeholder="URL Poster vertical HD">
+  <input id="u-desc" placeholder="Sinopsis">
+  <div style="display:flex;gap:8px"><button onclick="subirMedia()" class="btn-gold" style="flex:1;border-radius:8px">Guardar</button><button onclick="document.getElementById('up-modal').style.display='none'" class="btn-sec">Cerrar</button></div>
+</div></div>
+
+<script>
+let DATA=[],MI_LISTA=JSON.parse(localStorage.getItem('dabo_list')||'[]'),PAG=1,CAT_ACT='Nuevos',ITEM_ACT=null,TMR=null;
+async function init(cat='Nuevos',q='',append=false){
+  if(!append)PAG=1;
+  const r=await fetch('/api/catalog?cat='+encodeURIComponent(cat)+'&q='+encodeURIComponent(q)+'&page='+PAG);
+  const items=await r.json();
+  DATA=append?DATA.concat(items):items;
+  if(DATA.length>0 && !append) setHero(DATA[0]);
+  renderRows();
+}
+function setHero(v){
+  document.getElementById('hero').style.backgroundImage=`url('${v.thumb}')`;
+  document.getElementById('h-badge').innerText=v.cat.toUpperCase();
+  document.getElementById('h-title').innerText=v.title;
+  document.getElementById('h-meta').innerText=`${v.rating} • ${v.year} • ${v.cat} • Ultra HD`;
+  document.getElementById('h-desc').innerText=v.desc;
+  document.getElementById('h-play').onclick=()=>abrirCine(v);
+  document.getElementById('h-list').onclick=()=>toggleLista(v);
+}
+function toggleLista(v){
+  const idx=MI_LISTA.findIndex(x=>x.id===v.id);
+  if(idx===-1){MI_LISTA.push(v);alert('Anadido a Mi Lista');}else{MI_LISTA.splice(idx,1);alert('Quitado de Mi Lista');}
+  localStorage.setItem('dabo_list',JSON.stringify(MI_LISTA));
+}
+function verMiLista(btn){
+  document.querySelectorAll('.pill').forEach(b=>b.classList.remove('active'));if(btn)btn.classList.add('active');
+  const c=document.getElementById('rows-container');c.innerHTML='';
+  crearFila('Mi Lista Dorada',MI_LISTA,c);
+}
+function seleccionarCat(cat,btn){
+  CAT_ACT=cat;document.querySelectorAll('.pill').forEach(b=>b.classList.remove('active'));
+  if(btn)btn.classList.add('active');
+  init(cat,document.getElementById('q').value.trim(),false);
+}
+function buscar(){clearTimeout(TMR);TMR=setTimeout(()=>init(CAT_ACT,document.getElementById('q').value.trim(),false),400);}
+function cargarMas(){PAG++;init(CAT_ACT,document.getElementById('q').value.trim(),true);}
+function renderRows(){
+  const c=document.getElementById('rows-container');c.innerHTML='';
+  if(CAT_ACT==='Nuevos'){
+    const cine=DATA.filter(x=>x.cat!=='Anime'),anime=DATA.filter(x=>x.cat==='Anime');
+    if(cine.length>0) crearFila('Estrenos y Cartelera Completa',cine,c);
+    if(anime.length>0) crearFila('Universo Anime y Temporadas',anime,c);
+  } else {
+    crearFila('Seleccion: '+CAT_ACT,DATA,c);
+  }
+  if(MI_LISTA.length>0) crearFila('Mi Lista Guardada',MI_LISTA,c);
+}
+function crearFila(titulo,lista,cont){
+  const sec=document.createElement('div');sec.className='section';
+  sec.innerHTML=`<h3 class="row-title">${titulo}</h3><div class="row"></div>`;
+  const row=sec.querySelector('.row');
+  lista.forEach(v=>{
+    const card=document.createElement('div');card.className='poster';card.onclick=()=>abrirCine(v);
+    card.innerHTML=`<img src="${v.thumb}" onerror="this.style.background='#18181f'"><div class="p-info"><div class="p-title">${v.title}</div><div class="p-sub">${v.rating} • ${v.year}</div></div>`;
+    row.appendChild(card);
+  });
+  cont.appendChild(sec);
+}
+function abrirCine(v){
+  ITEM_ACT=v;document.getElementById('c-modal').style.display='block';document.getElementById('dub-out').style.display='none';
+  document.getElementById('m-title').innerText=v.title;
+  document.getElementById('m-meta').innerText=`${v.rating} • ${v.year} • ${v.cat}`;
+  document.getElementById('m-desc').innerText=v.desc;
+  const sp=document.getElementById('series-panel');
+  if(v.cat==='Series'||v.cat==='Anime'){sp.style.display='block';pintarEpisodios();}else{sp.style.display='none';}
+  playStream(v.url);
+}
+function pintarEpisodios(){
+  const t=document.getElementById('temp-sel').value,g=document.getElementById('ep-grid');
+  let h='';for(let i=1;i<=12;i++)h+=`<button class="ep-pill ${i===1?'active':''}" onclick="cambiarEp(${t},${i},this)">T${t}:E${i}</button>`;
+  g.innerHTML=h;
+}
+function cambiarEp(t,e,btn){
+  document.querySelectorAll('.ep-pill').forEach(x=>x.classList.remove('active'));btn.classList.add('active');
+  document.getElementById('m-title').innerText=`${ITEM_ACT.title} - Temporada ${t} Episodio ${e}`;
+  playStream(ITEM_ACT.url);
+}
+function playStream(url){
+  const st=document.getElementById('stage');
+  if(url.includes('/embed/')) st.innerHTML=`<iframe src="${url}" allow="autoplay; fullscreen" allowfullscreen></iframe>`;
+  else st.innerHTML=`<video src="${url}" controls autoplay playsinline></video>`;
+}
+function cerrarCine(){document.getElementById('c-modal').style.display='none';document.getElementById('stage').innerHTML='';window.speechSynthesis.cancel();}
+async function doblarIA(){
+  if(!ITEM_ACT)return;
+  const lang=document.getElementById('dub-lang').value,out=document.getElementById('dub-out');
+  out.style.display='block';out.innerText='Generando narracion en '+lang+'...';
+  const r=await fetch('/api/dub',{method:'POST',body:lang+'|'+ITEM_ACT.title+'. '+ITEM_ACT.desc});
+  const txt=await r.text();out.innerText=lang+': '+txt;
+  if('speechSynthesis'in window){window.speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(txt);const m={'Español':'es-ES','Inglés':'en-US','Japonés':'ja-JP','Francés':'fr-FR','Árabe':'ar-SA'};u.lang=m[lang]||'es-ES';window.speechSynthesis.speak(u);}
+}
+async function subirMedia(){
+  const pass=document.getElementById('u-pass').value,f=document.getElementById('u-file');let u=document.getElementById('u-url').value.trim();
+  if(f.files.length>0){const up=await fetch('/api/upload?name='+encodeURIComponent(f.files[0].name),{method:'POST',headers:{'Authorization':'Bearer '+pass},body:f.files[0]});if(!up.ok)return alert('Error subiendo');u=await up.text();}
+  if(!u)return alert('Sube video o pon enlace');
+  const body=[pass,document.getElementById('u-cat').value,document.getElementById('u-year').value,'9.5',document.getElementById('u-title').value,document.getElementById('u-desc').value,u,document.getElementById('u-thumb').value].join('---DBS---');
+  const r=await fetch('/api/add',{method:'POST',body});if(r.ok){document.getElementById('up-modal').style.display='none';init();}else alert('Clave incorrecta');
+}
+init();
+</script></body></html>
+"#;
 
 pub fn iniciar_servidor_api(_ag: Agente, puerto: u16) {
     let listener = TcpListener::bind(format!("0.0.0.0:{}", puerto)).expect("Puerto ocupado");
