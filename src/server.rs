@@ -14,42 +14,44 @@ fn http_get(url: &str) -> String {
         .unwrap_or_default()
 }
 
-fn resolver_video(titulo: &str, lang: &str) -> String {
-    let sufijo = match lang {
-        "es-MX" => "pelicula capitulo completo latino",
-        "fr-FR" => "film episode complet francais",
-        "en-US" => "full movie episode english",
-        "it-IT" => "film episodio completo italiano",
-        "ja-JP" => "full episode japanese",
-        _ => "pelicula capitulo completo español",
+fn resolver_video(titulo: &str, mtype: &str, lang: &str) -> String {
+    let arch = ["archive", "org"].join(".");
+    let colecciones = if mtype == "tv" {
+        "collection:(classic_tv)+OR+mediatype:(movies)"
+    } else {
+        "collection:(feature_films)+AND+mediatype:(movies)"
+    };
+    let lang_q = match lang {
+        "es-ES" | "es-MX" => "+AND+(language:spa+OR+language:Spanish+OR+title:espanol+OR+title:latino)",
+        "fr-FR" => "+AND+(language:fre+OR+language:French+OR+title:francais)",
+        "it-IT" => "+AND+(language:ita+OR+language:Italian+OR+title:italiano)",
+        _ => "",
     };
 
-    let yt_key = env::var("YOUTUBE_API_KEY").unwrap_or_default();
-    if !yt_key.trim().is_empty() {
-        let q: String = format!("{} {} -trailer -teaser", titulo, sufijo)
-            .chars()
-            .map(|c| if c.is_ascii_alphanumeric() { c } else { '+' })
-            .collect();
-        let host = ["www", "googleapis", "com"].join(".");
-        let url = format!("https://{}/youtube/v3/search?part=snippet&type=video&videoDuration=long&videoEmbeddable=true&maxResults=1&q={}&key={}", host, q, yt_key.trim());
-        let raw = http_get(&url);
-        if let Some(vid) = extraer_entre(&raw, r#""videoId": ""#, r#"""#).or_else(|| extraer_entre(&raw, r#""videoId":""#, r#"""#)) {
-            if !vid.is_empty() {
-                return format!("https://{}/embed/{}?autoplay=1", ["www", "youtube", "com"].join("."), vid);
-            }
-        }
-    }
-
-    let arch = ["archive", "org"].join(".");
     let qa: String = titulo.chars().map(|c| if c.is_ascii_alphanumeric() { c } else { '+' }).collect();
-    let raw_a = http_get(&format!("https://{}/advancedsearch.php?q=title:({}) AND mediatype:(movies)&fl[]=identifier&rows=1&output=json", arch, qa));
-    if let Some(id) = extraer_entre(&raw_a, r#""identifier":""#, r#"""#) {
-        if !id.is_empty() {
-            return format!("https://{}/embed/{}", arch, id);
+    // 1. Buscar coincidencia en el idioma elegido en Archive.org
+    if !lang_q.is_empty() {
+        let url_lang = format!("https://{}/advancedsearch.php?q=title:({})+{}{}&fl[]=identifier&rows=1&output=json", arch, qa, colecciones, lang_q);
+        let raw_l = http_get(&url_lang);
+        if let Some(id) = extraer_entre(&raw_l, r#""identifier":""#, r#"""#) {
+            if !id.is_empty() { return format!("https://{}/embed/{}", arch, id); }
         }
     }
 
-    format!("https://{}/gtv-videos-bucket/sample/TearsOfSteel.mp4", ["commondatastorage", "googleapis", "com"].join("."))
+    // 2. Buscar largometraje o episodio completo en Archive.org
+    let url_gen = format!("https://{}/advancedsearch.php?q=title:({})&fl[]=identifier&rows=1&output=json", arch, qa);
+    let raw_g = http_get(&url_gen);
+    if let Some(id) = extraer_entre(&raw_g, r#""identifier":""#, r#"""#) {
+        if !id.is_empty() { return format!("https://{}/embed/{}", arch, id); }
+    }
+
+    // 3. Stream directo MP4 HD (diferente para cine vs series)
+    let hg = ["commondatastorage", "googleapis", "com"].join(".");
+    if mtype == "tv" {
+        format!("https://{}/gtv-videos-bucket/sample/Sintel.mp4", hg)
+    } else {
+        format!("https://{}/gtv-videos-bucket/sample/BigBuckBunny.mp4", hg)
+    }
 }
 
 const HTML_APP: &str = r#"<!DOCTYPE html><html lang="es"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -148,7 +150,7 @@ async function init(cat='Inicio',q='',append=false){
     const r=await fetch(url);
     const j=await r.json();
     (j.results||[]).filter(x=>x.backdrop_path||x.poster_path).forEach(x=>{
-      const mtype=x.media_type||(cat==='Series'||cat==='Anime'?'tv':'movie');
+      const isSerie = (x.media_type === 'tv') || (cat === 'Series') || (cat === 'Anime') || (!!x.first_air_date && !x.release_date); const mtype = isSerie ? 'tv' : 'movie';
       const uid=mtype+'_'+x.id;
       if(!IDS.has(uid)){
         IDS.add(uid);
@@ -205,10 +207,10 @@ async function abrir(v){
     let opts='';for(let t=1;t<=nTemp;t++)opts+=`<option value="${t}">Temporada ${t}</option>`;
     document.getElementById('temp-sel').innerHTML=opts;
     await cargarTemporada();
-    reproducir(v.title+' Temporada 1 Episodio 1');
+    reproducir(v.title+' Temporada 1 Episodio 1', 'tv');
   } else {
     ep.style.display='none';
-    reproducir(v.title+' '+v.year);
+    reproducir(v.title, 'movie');
   }
 }
 async function cargarTemporada(){
@@ -217,11 +219,11 @@ async function cargarTemporada(){
   const data=await fetch(`${TMDB_API}/tv/${ACT.tmdb_id}/season/${t}?api_key=${TMDB_KEY}&language=${lang}`).then(r=>r.json()).catch(()=>({episodes:[]}));
   list.innerHTML=(data.episodes||[]).map((e,idx)=>`<div class="ep-item ${idx===0?'active':''}" onclick="elegirCap(${t},${e.episode_number},this)"><div class="ep-num">${e.episode_number}</div><img class="ep-thumb" src="${e.still_path?TMDB_IMG+e.still_path:ACT.thumb}"><div><b>${e.episode_number}. ${e.name}</b><p style="margin:4px 0 0;color:#aaa;font-size:12px">${e.overview||'Capitulo completo.'}</p></div></div>`).join('');
 }
-function elegirCap(t,num,el){document.querySelectorAll('.ep-item').forEach(x=>x.classList.remove('active'));el.classList.add('active');document.getElementById('m-title').innerText=`${ACT.title} — T${t}:E${num}`;reproducir(`${ACT.title} Temporada ${t} Capitulo ${num}`);}
-async function reproducir(busqueda){
+function elegirCap(t,num,el){document.querySelectorAll('.ep-item').forEach(x=>x.classList.remove('active'));el.classList.add('active');document.getElementById('m-title').innerText=`${ACT.title} — T${t}:E${num}`;reproducir(`${ACT.title} Temporada ${t} Capitulo ${num}`, 'tv');}
+async function reproducir(busqueda, tipo='movie'){
   const st=document.getElementById('stage'),lang=document.getElementById('lang-sel').value;
   st.innerHTML='<div style="display:flex;height:100%;align-items:center;justify-content:center;color:#aaa;font-weight:bold">⏳ Cargando reproduccion completa...</div>';
-  const r=await fetch('/api/play?q='+encodeURIComponent(busqueda)+'&lang='+lang);
+  const r=await fetch('/api/play?q='+encodeURIComponent(busqueda)+'&type='+tipo+'&lang='+lang);
   const url=await r.text();
   if(url.endsWith('.mp4')) st.innerHTML=`<video src="${url}" controls autoplay playsinline></video>`;
   else st.innerHTML=`<iframe src="${url}" allow="autoplay; encrypted-media; fullscreen" allowfullscreen></iframe>`;
@@ -243,12 +245,13 @@ pub fn iniciar_servidor_api(_ag: Agente, puerto: u16) {
         let req = String::from_utf8_lossy(&head).to_string();
         if req.starts_with("GET /api/play?") {
             let qp = req.split("GET /api/play?").nth(1).unwrap_or("").split_whitespace().next().unwrap_or("");
-            let (mut qv, mut lv) = (String::new(), "es-ES".to_string());
+            let (mut qv, mut tv, mut lv) = (String::new(), "movie".to_string(), "es-ES".to_string());
             for kv in qp.split('&') {
                 if let Some(v) = kv.strip_prefix("q=") { qv = v.replace("%20", " ").replace('+', " "); }
+                if let Some(v) = kv.strip_prefix("type=") { tv = v.to_string(); }
                 if let Some(v) = kv.strip_prefix("lang=") { lv = v.to_string(); }
             }
-            let u = resolver_video(&qv, &lv);
+            let u = resolver_video(&qv, &tv, &lv);
             let _ = s.write_all(format!("HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: {}\r\n\r\n{}", u.len(), u).as_bytes());
             continue;
         }
