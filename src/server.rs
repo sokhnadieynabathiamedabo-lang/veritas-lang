@@ -5,6 +5,15 @@ use std::io::{Read, Write};
 use std::net::TcpListener;
 use std::process::Command;
 
+fn http_get(url: &str) -> String {
+    let py = "import sys, urllib.request; req = urllib.request.Request(sys.argv[1], headers={'User-Agent': 'Mozilla/5.0'}); print(urllib.request.urlopen(req, timeout=8).read().decode('utf-8', 'ignore'))";
+    Command::new("python3")
+        .args(["-c", py, url])
+        .output()
+        .map(|o| String::from_utf8_lossy(&o.stdout).to_string())
+        .unwrap_or_default()
+}
+
 fn parsear_tmdb(raw: &str, cat_default: &str) -> Vec<String> {
     let mut res = Vec::new();
     let img_h = ["image", "tmdb", "org"].join(".");
@@ -53,16 +62,15 @@ fn obtener_catalogo(cat: &str, query: &str, page: usize, lang: &str) -> String {
                 _ => format!("https://{}/3/trending/all/day?api_key={}&language={}&page={}", h, k.trim(), lang, page),
             }
         };
-        if let Ok(out) = Command::new("curl").args(["-s", "-m", "8", &url]).output() {
-            let etiq = if cat == "Nuevos Estrenos" { "Películas" } else { cat };
-            todos.extend(parsear_tmdb(&String::from_utf8_lossy(&out.stdout), etiq));
-        }
+        let raw = http_get(&url);
+        let etiq = if cat == "Nuevos Estrenos" { "Películas" } else { cat };
+        todos.extend(parsear_tmdb(&raw, etiq));
     }
     if todos.is_empty() {
         let host_j = ["api", "jikan", "moe"].join(".");
         let url_j = format!("https://{}/v4/top/anime?page={}&limit=20", host_j, page);
-        if let Ok(out) = Command::new("curl").args(["-s", "-m", "8", &url_j]).output() {
-            let raw = String::from_utf8_lossy(&out.stdout).to_string();
+        let raw = http_get(&url_j);
+        if !raw.is_empty() {
             let mut resto = raw.as_str();
             while let Some(pos) = resto.find(r#""mal_id""#) {
                 let sub = &resto[pos..];
@@ -87,8 +95,8 @@ fn obtener_temporada_tmdb(tv_id: &str, season: &str, lang: &str) -> String {
     let img_h = ["image", "tmdb", "org"].join(".");
     let url = format!("https://{}/3/tv/{}/season/{}?api_key={}&language={}", h, tv_id, season, k.trim(), lang);
     let mut eps = Vec::new();
-    if let Ok(out) = Command::new("curl").args(["-s", "-m", "8", &url]).output() {
-        let raw = String::from_utf8_lossy(&out.stdout).to_string();
+    let raw = http_get(&url);
+    if !raw.is_empty() {
         let mut resto = raw.as_str();
         while let Some(pos) = resto.find(r#""episode_number":"#) {
             let sub = &resto[pos..];
@@ -119,8 +127,8 @@ fn resolver_stream_real(titulo: &str, lang: &str) -> String {
     let arch = ["archive", "org"].join(".");
     let q_a: String = titulo.chars().map(|c| if c.is_ascii_alphanumeric() { c } else { '+' }).collect();
     let url_a = format!("https://{}/advancedsearch.php?q=title:({}) AND mediatype:(movies)&fl[]=identifier&rows=1&output=json", arch, q_a);
-    if let Ok(out) = Command::new("curl").args(["-s", "-m", "6", &url_a]).output() {
-        let raw = String::from_utf8_lossy(&out.stdout).to_string();
+    let raw = http_get(&url_a);
+    if !raw.is_empty() {
         if let Some(id) = extraer_entre(&raw, r#""identifier":""#, r#"""#) {
             if !id.is_empty() {
                 return format!("https://{}/embed/{}", arch, id);
@@ -133,8 +141,8 @@ fn resolver_stream_real(titulo: &str, lang: &str) -> String {
     if !yt_key.trim().is_empty() {
         let q_yt: String = format!("{} {} -trailer", titulo, sufijo).chars().map(|c| if c.is_ascii_alphanumeric() { c } else { '+' }).collect();
         let url_y = format!("https://{}/youtube/v3/search?part=snippet&type=video&videoDuration=long&videoEmbeddable=true&maxResults=1&q={}&key={}", ["www", "googleapis", "com"].join("."), q_yt, yt_key.trim());
-        if let Ok(out) = Command::new("curl").args(["-s", "-m", "6", &url_y]).output() {
-            let raw = String::from_utf8_lossy(&out.stdout).to_string();
+        let raw = http_get(&url_y);
+        if !raw.is_empty() {
             if let Some(vid) = extraer_entre(&raw, r#""videoId": ""#, r#"""#).or_else(|| extraer_entre(&raw, r#""videoId":""#, r#"""#)) {
                 if !vid.is_empty() {
                     return format!("https://{}/embed/{}?autoplay=1", ["www", "youtube", "com"].join("."), vid);
@@ -279,9 +287,9 @@ async function cargarTemporada(){
   const r=await fetch('/api/season?id='+ACT.tmdb_id+'&s='+t+'&lang='+lang);
   const eps=await r.json();
   if(eps.length===0){list.innerHTML='Sin capitulos disponibles para esta temporada.';return;}
-  list.innerHTML=eps.map((e,idx)=>'<div class="ep-item '+(idx===0?'active':'')+'" onclick="elegirCap('+t+','+e.num+',\''+e.name.replace(/'/g,"")+'\',this)"><div class="ep-num">'+e.num+'</div><img class="ep-thumb" src="'+(e.thumb||ACT.thumb)+'"><div><b>'+e.num+'. '+e.name+'</b><p style="margin:4px 0 0;color:#aaa;font-size:12px">'+e.desc+'</p></div></div>').join('');
+  list.innerHTML=eps.map((e,idx)=>'<div class="ep-item '+(idx===0?'active':'')+'" onclick="elegirCap('+t+','+e.num+',this)"><div class="ep-num">'+e.num+'</div><img class="ep-thumb" src="'+(e.thumb||ACT.thumb)+'"><div><b>'+e.num+'. '+e.name+'</b><p style="margin:4px 0 0;color:#aaa;font-size:12px">'+e.desc+'</p></div></div>').join('');
 }
-function elegirCap(t,num,nombre,el){
+function elegirCap(t,num,el){ const nombre = el.querySelector('b').innerText;
   document.querySelectorAll('.ep-item').forEach(x=>x.classList.remove('active'));el.classList.add('active');
   document.getElementById('m-title').innerText=ACT.title+' — T'+t+':E'+num+' ('+nombre+')';
   reproducirTitulo(ACT.title+' Temporada '+t+' Capitulo '+num);
