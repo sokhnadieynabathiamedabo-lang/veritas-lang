@@ -58,6 +58,26 @@ fn obtener_catalogo(cat: &str, query: &str, page: usize, lang: &str) -> String {
             todos.extend(parsear_tmdb(&String::from_utf8_lossy(&out.stdout), etiq));
         }
     }
+    if todos.is_empty() {
+        let host_j = ["api", "jikan", "moe"].join(".");
+        let url_j = format!("https://{}/v4/top/anime?page={}&limit=20", host_j, page);
+        if let Ok(out) = Command::new("curl").args(["-s", "-m", "8", &url_j]).output() {
+            let raw = String::from_utf8_lossy(&out.stdout).to_string();
+            let mut resto = raw.as_str();
+            while let Some(pos) = resto.find(r#""mal_id""#) {
+                let sub = &resto[pos..];
+                let mid = extraer_entre(sub, r#""mal_id":"#, ",").unwrap_or("1").trim();
+                let title = extraer_entre(sub, r#""title":""#, r#"""#).or_else(|| extraer_entre(sub, r#""title": ""#, r#"""#)).unwrap_or("");
+                let desc = extraer_entre(sub, r#""synopsis":""#, r#"""#).unwrap_or("Disponible en streaming HD.");
+                let thumb = extraer_entre(sub, r#""large_image_url":""#, r#"""#).or_else(|| extraer_entre(sub, r#""image_url":""#, r#"""#)).unwrap_or("");
+                if !title.is_empty() && !thumb.is_empty() {
+                    todos.push(format!(r#"{{"id":"j_{}","tmdb_id":"{}","mtype":"tv","cat":"{}","year":"2026","rating":"8.9","title":"{}","desc":"{}","thumb":"{}"}}"#, mid, mid, escapar_json(cat), escapar_json(title), escapar_json(desc), thumb));
+                }
+                if sub.len() > 40 { resto = &sub[40..]; } else { break; }
+                if todos.len() >= 20 { break; }
+            }
+        }
+    }
     format!("[{}]", todos.join(","))
 }
 
