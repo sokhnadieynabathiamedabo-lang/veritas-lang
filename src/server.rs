@@ -127,7 +127,70 @@ fn resolver_stream_real(titulo: &str, lang: &str) -> String {
     format!("https://{}/gtv-videos-bucket/sample/TearsOfSteel.mp4", ["commondatastorage", "googleapis", "com"].join("."))
 }
 
-const HTML_TV: &str = r#"<script>
+const HTML_TV: &str = r#"<!DOCTYPE html><html lang="es"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>DABO STREAM • Cine, Series y Anime</title>__ADS_HEAD__<style>
+*{box-sizing:border-box}body{font-family:'Helvetica Neue',system-ui,sans-serif;background:#141414;color:#fff;margin:0;overflow-x:hidden}
+nav{position:fixed;top:0;left:0;right:0;z-index:50;padding:12px 4%;display:flex;justify-content:space-between;align-items:center;background:linear-gradient(to bottom,rgba(0,0,0,0.94),rgba(0,0,0,0.4));gap:12px;flex-wrap:wrap}
+.brand{font-size:23px;font-weight:900;color:#e50914;letter-spacing:1.5px;cursor:pointer}
+.nav-tabs{display:flex;gap:13px;overflow-x:auto}.nav-tabs button{background:none;border:none;color:#e5e5e5;font-size:13px;font-weight:600;cursor:pointer;white-space:nowrap}.nav-tabs button:hover,.nav-tabs button.active{color:#fff;font-weight:800}
+.controls-r{display:flex;gap:8px;align-items:center}
+input,select{background:rgba(20,20,20,0.85);border:1px solid #555;color:#fff;padding:8px 12px;border-radius:4px;font-size:13px;outline:none}
+.hero{position:relative;height:74vh;min-height:470px;display:flex;align-items:flex-end;padding:0 4% 55px;background-size:cover;background-position:center}
+.hero::after{content:'';position:absolute;inset:0;background:linear-gradient(to top,#141414 8%,rgba(20,20,20,0.25) 55%,rgba(20,20,20,0.75) 100%)}
+.hero-info{position:relative;z-index:2;max-width:580px}.hero-title{font-size:44px;font-weight:900;margin:0 0 10px;line-height:1.05;text-shadow:0 4px 18px rgba(0,0,0,0.9)}
+.hero-meta{color:#46d369;font-weight:800;font-size:14px;margin-bottom:12px}.hero-desc{color:#e5e5e5;font-size:15px;line-height:1.45;margin-bottom:22px;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.hero-btns{display:flex;gap:12px}.btn-play{background:#fff;color:#000;border:none;padding:11px 26px;border-radius:4px;font-size:15px;font-weight:800;cursor:pointer}
+.btn-info{background:rgba(109,109,110,0.7);color:#fff;border:none;padding:11px 22px;border-radius:4px;font-size:15px;font-weight:700;cursor:pointer}
+.grid-wrap{padding:10px 4% 30px}.sec-title{font-size:18px;font-weight:800;margin:18px 0 12px;color:#e5e5e5}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(235px,1fr));gap:14px}
+.card{cursor:pointer;transition:transform 0.25s;border-radius:6px;overflow:hidden;background:#181818}.card:hover{transform:scale(1.06);z-index:10;box-shadow:0 10px 25px rgba(0,0,0,0.85)}
+.card img{width:100%;height:134px;object-fit:cover;display:block;background:#222}.c-body{padding:9px 10px}.c-title{font-size:13px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.c-sub{font-size:11px;color:#46d369;margin-top:3px;font-weight:700}
+.modal{display:none;position:fixed;inset:0;background:rgba(0,0,0,0.9);z-index:100;overflow-y:auto;padding:20px}
+.modal-box{max-width:940px;margin:0 auto;background:#181818;border-radius:10px;overflow:hidden;box-shadow:0 20px 50px rgba(0,0,0,0.95)}
+.stage{width:100%;aspect-ratio:16/9;background:#000}video,iframe{width:100%;height:100%;border:none}.details{padding:24px}
+.ep-item{display:flex;align-items:center;gap:14px;padding:12px;border-bottom:1px solid #2a2a2a;cursor:pointer;border-radius:6px}.ep-item:hover,.ep-item.active{background:#262626}
+.ep-num{font-size:18px;font-weight:800;color:#aaa;width:26px;text-align:center}.ep-thumb{width:130px;height:74px;object-fit:cover;border-radius:4px;background:#000}
+</style></head><body>
+<nav>
+  <div style="display:flex;align-items:center;gap:20px;flex-wrap:wrap">
+    <div class="brand" onclick="cargarCat('Nuevos Estrenos',null)">DABO STREAM</div>
+    <div class="nav-tabs">
+      <button class="active" onclick="cargarCat('Nuevos Estrenos',this)">Inicio</button><button onclick="cargarCat('Películas',this)">Peliculas</button>
+      <button onclick="cargarCat('Series',this)">Series</button><button onclick="cargarCat('Anime',this)">Anime</button>
+      <button onclick="cargarCat('Acción',this)">Accion</button><button onclick="cargarCat('Ciencia Ficción',this)">Sci-Fi</button>
+      <button onclick="cargarCat('Fantasía',this)">Fantasia</button><button onclick="cargarCat('Terror',this)">Terror</button>
+      <button onclick="cargarCat('Romance',this)">Romance</button><button onclick="cargarCat('Comedia',this)">Comedia</button>
+      <button onclick="cargarCat('Antiguas',this)">Antiguas</button><button onclick="verMiLista(this)">Mi lista</button>
+    </div>
+  </div>
+  <div class="controls-r">
+    <select id="lang-sel" onchange="cambiarIdiomaGlobal()">
+      <option value="es-ES">🇪🇸 Español</option><option value="es-MX">🇲🇽 Latino</option><option value="fr-FR">🇫🇷 Français</option>
+      <option value="en-US">🇬🇧 English</option><option value="it-IT">🇮🇹 Italiano</option><option value="ja-JP">🇯🇵 日本語</option>
+    </select>
+    <input id="q" placeholder="Titulos, series, anime..." oninput="buscar()">
+  </div>
+</nav>
+<div class="hero" id="hero"><div class="hero-info"><h1 class="hero-title" id="h-title">Cargando estrenos...</h1><div class="hero-meta" id="h-meta">98% para ti • 2026 • HD</div><p class="hero-desc" id="h-desc"></p><div class="hero-btns"><button class="btn-play" id="h-play">▶ Reproducir</button><button class="btn-info" id="h-info">ⓘ Mas informacion</button></div></div></div>
+<div style="padding:8px 4%;text-align:center">__ADS_SLOT__</div>
+<div class="grid-wrap" id="main-wrap"></div>
+<div class="modal" id="modal"><div class="modal-box">
+  <div style="padding:12px 18px;background:#111;display:flex;justify-content:space-between;align-items:center">
+    <button onclick="cerrar()" class="btn-info" style="padding:7px 14px;font-size:13px">✕ Cerrar</button>
+    <span id="player-lang-badge" style="color:#46d369;font-size:13px;font-weight:bold"></span>
+  </div>
+  <div class="stage" id="stage"></div>
+  <div class="details">
+    <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px"><h2 id="m-title" style="margin:0;font-size:26px"></h2><button id="m-list-btn" class="btn-info" style="padding:8px 16px;font-size:13px">+ Mi lista</button></div>
+    <div id="m-meta" style="color:#46d369;font-size:14px;font-weight:bold;margin:8px 0"></div>
+    <p id="m-desc" style="color:#d2d2d2;font-size:15px;line-height:1.5"></p>
+    <div id="ep-panel" style="display:none;margin-top:22px;border-top:1px solid #333;padding-top:16px">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px"><h3 style="margin:0">Episodios</h3><select id="temp-sel" onchange="cargarTemporada()"></select></div>
+      <div id="ep-list"></div>
+    </div>
+  </div>
+</div></div>
+<script>
 let DATA=[],IDS=new Set(),RECS=JSON.parse(localStorage.getItem('dabo_recs')||'[]'),LISTA=JSON.parse(localStorage.getItem('dabo_list')||'[]'),CAT='Nuevos Estrenos',PAG=1,CARGANDO=false,ACT=null,TMR=null;
 async function init(cat='Nuevos Estrenos',q='',append=false){
   if(CARGANDO)return; CARGANDO=true;
